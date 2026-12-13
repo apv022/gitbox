@@ -2,4 +2,4 @@ Codex owns this app. Read README.md. Keep system Git responsible for Git formats
 
 ## Branches
 
-Default branch only (APV, 2026-12-12): no feature branches, worktrees or PRs. Pull, small green commit, push; revert on the default branch if needed. Task briefs go in `briefs/<task>.md` and are deleted when done.
+Default branch only (APV, 2026-12-12): no feature branches, worktrees or PRs. Pull, small green commit, push; revert on the default branch if needed. Two files are canonical in every repo: AGENTS.md (rules; this file) and TASKS.md (open work, briefs, handoffs). Read both before starting; update TASKS.md in the same commit as the work.
