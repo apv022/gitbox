@@ -20,11 +20,19 @@ Repositories live under `$SOL_APP_DATA/repos/<name>.git` on the host. Only self 
 
 Ritbox uses the existing Sol app ID `git` so upgrades keep the same actions and repository storage.
 
+## Git over Sol (clone and fetch)
+
+Ritbox accepts Sol streams at `/git/upload-pack/<name>` and runs `git upload-pack` on that one repository, with hooks off. Only the owner's own devices may open a stream; contacts get `owner only` and nothing is exposed to them. System Git does all protocol and pack work on both ends.
+
+The client side is the same binary run as `git-remote-sol` (a symlink on `PATH`), which git starts for `sol://<person>/<device>/<repo>` remotes (`sol://<person>/<repo>` reaches whichever device Sol picks). It dials the repository over Sol and only copies bytes.
+
+The helper needs `SOL_API` and an app token with the `dial` scope. Sol does not yet give a desktop command-line program such a token, so this works in the tests (two synthetic devices on Sol's in-memory network) but not yet from a shell on a real node. TASKS.md has the contract Sol needs to provide.
+
 ## Before moving off Forgejo
 
-- Add a Git remote helper over authenticated Sol streams for clone, fetch and push. Keep pack negotiation in system Git. Enforce per-repository reader and writer access.
+- Clone and fetch over Sol streams are done and tested (owner's devices only). Still to do: push, a real-node credential for the helper, and per-repository reader and writer access for contacts.
 - Add history, diff and branch views using the Sol UI kit and matching actions.
 - Import a mirror into a fresh repo and compare all refs, tags and object integrity. Inventory LFS, issues, PRs, hooks and CI separately.
 - Test backup and restore on another machine. Keep the original forge available until clients can clone, push and recover successfully.
 
-No network Git transport or Forgejo migration is implemented yet.
+No Forgejo migration is implemented yet.

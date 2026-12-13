@@ -1,4 +1,5 @@
-// Command ritbox manages private bare repositories through owner-only Sol actions.
+// Command ritbox manages private bare repositories through owner-only Sol actions and serves
+// them to the owner's own devices over Sol streams. Run as git-remote-sol it is the client side.
 package main
 
 import (
@@ -30,6 +31,9 @@ func (s store) handler() http.Handler {
 		panic(err)
 	}
 	a := sol.NewActions(m)
+	mux := http.NewServeMux()
+	mux.Handle("/_sol/actions/", a)
+	mux.HandleFunc("/git/", s.acceptStream)
 	for _, op := range []string{"list", "create", "branches"} {
 		a.Handle("git."+op, func(ctx context.Context, c sol.Call) (any, error) {
 			if !c.Caller.Self {
@@ -38,7 +42,7 @@ func (s store) handler() http.Handler {
 			return s.run(ctx, op, c)
 		})
 	}
-	return a
+	return mux
 }
 
 func (s store) run(ctx context.Context, op string, c sol.Call) (any, error) {
@@ -96,11 +100,19 @@ func (s store) run(ctx context.Context, op string, c sol.Call) (any, error) {
 func git(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+	cmd.Env = gitEnv()
 	return cmd.Output()
 }
 
+// gitEnv keeps the user's and system Git config away from repository operations.
+func gitEnv() []string {
+	return []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+}
+
 func main() {
+	if filepath.Base(os.Args[0]) == helperName {
+		os.Exit(helperMain(os.Args[1:]))
+	}
 	api, err := sol.FromEnv()
 	if err != nil {
 		log.Fatal(err)
