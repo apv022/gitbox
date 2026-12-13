@@ -1,4 +1,4 @@
-# Sol Git
+# Ritbox
 
 A small Git client and repository host for a Sol node. This first slice manages bare repositories on the node using system Git, Go and the public Sol SDK. No database, JavaScript toolchain or separate HTTP server.
 
@@ -17,6 +17,8 @@ sol do git.branches --name demo --json
 ```
 
 Repositories live under `$SOL_APP_DATA/repos/<name>.git` on the host. Only self callers may use these actions. Back up this directory before removing the app. A dry run never creates a directory. The integration test pushes a real commit locally and reads it back through the action API.
+
+Ritbox uses the existing Sol app ID `git` so upgrades keep the same actions and repository storage.
 
 ## Before moving off Forgejo
 

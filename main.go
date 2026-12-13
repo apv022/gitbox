@@ -1,4 +1,4 @@
-// Command sol-git manages private bare repositories through owner-only Sol actions.
+// Command ritbox manages private bare repositories through owner-only Sol actions.
 package main
 
 import (
