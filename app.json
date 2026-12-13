@@ -1,0 +1,10 @@
+{
+ "id":"git","name":"Sol Git","version":"0.1.0","exec":"sol-git",
+ "description":"Manage local bare Git repositories on a Sol node.",
+ "scopes":["actions"],"runs_on":["any"],
+ "actions":[
+ {"name":"git.list","description":"List repositories","input":{"type":"object"},"effect":"read"},
+ {"name":"git.create","description":"Create an empty bare repository","input":{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}},"effect":"write","approval":"agents"},
+ {"name":"git.branches","description":"List branches and commit IDs","input":{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}},"effect":"read"}
+ ]
+}
