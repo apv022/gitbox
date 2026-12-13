@@ -271,7 +271,6 @@ func TestStreamPaths(t *testing.T) {
 		"/git/upload-pack/link":      "not_found",
 		"/git/upload-pack/file":      "not_found",
 		"/git/upload-archive/demo":   "not_found",
-		"/git/receive-pack/demo":     "not_found",
 		"/git/--upload-pack=sh/demo": "not_found",
 		"/git/upload-pack":           "not_found",
 		"/other/upload-pack/demo":    "not_found",
@@ -280,8 +279,20 @@ func TestStreamPaths(t *testing.T) {
 			t.Errorf("%s: %v, want %s", path, err, code)
 		}
 	}
-	if _, _, err := s.open(sol.Caller{Person: "p", Device: "d"}, "/git/upload-pack/demo"); err == nil || err.Code != "forbidden" {
-		t.Fatalf("contact: %v", err)
+	if _, svc, err := s.open(self, "/git/receive-pack/demo"); err != nil || svc != "receive-pack" {
+		t.Fatalf("owner push: %q %v", svc, err)
+	}
+	for _, path := range []string{"/git/upload-pack/demo", "/git/receive-pack/demo"} {
+		if _, _, err := s.open(sol.Caller{Person: "p", Device: "d"}, path); err == nil || err.Code != "forbidden" {
+			t.Fatalf("contact %s: %v", path, err)
+		}
+	}
+	agent := sol.Caller{Person: "p", Device: "d", Agent: "k1", Self: true}
+	if _, _, err := s.open(agent, "/git/upload-pack/demo"); err != nil {
+		t.Fatalf("agent fetch: %v", err)
+	}
+	if _, _, err := s.open(agent, "/git/receive-pack/demo"); err == nil || err.Code != "forbidden" {
+		t.Fatalf("agent push: %v", err)
 	}
 }
 
@@ -400,4 +411,136 @@ func TestParseRemote(t *testing.T) {
 			t.Errorf("%s accepted", raw)
 		}
 	}
+}
+
+// branches reads the server's branches through the owner-only action.
+func (w *world) branches(name string) string {
+	w.t.Helper()
+	req := httptest.NewRequest("POST", "/_sol/actions/git.branches", strings.NewReader(`{"name":"`+name+`"}`))
+	req.Header.Set("Sol-Self", "1")
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		w.t.Fatalf("branches %d %s", rec.Code, rec.Body)
+	}
+	return rec.Body.String()
+}
+
+func (w *world) cloneDemo() (bare, clone, first string) {
+	w.t.Helper()
+	bare = w.create("demo")
+	work := w.seed(bare)
+	first = w.must(nil, work, "rev-parse", "HEAD")
+	top := w.t.TempDir()
+	w.must(w.laptop.Client(appID), top, "clone", "-q", w.url("demo"), "clone")
+	return bare, filepath.Join(top, "clone"), first
+}
+
+func TestPushOverSol(t *testing.T) {
+	w := newWorld(t)
+	bare, clone, first := w.cloneDemo()
+	laptop := w.laptop.Client(appID)
+
+	pushed := w.commit(clone, "c.txt", "three\n")
+	w.must(laptop, clone, "push", "-q", "origin", "main")
+	if got := w.must(nil, bare, "rev-parse", "main"); got != pushed {
+		t.Fatalf("server main %s, want %s", got, pushed)
+	}
+	if got := w.must(nil, bare, "rev-parse", "main^"); got != first {
+		t.Fatalf("history lost: parent %s", got)
+	}
+	if !strings.Contains(w.branches("demo"), pushed) {
+		t.Fatalf("branches action: %s", w.branches("demo"))
+	}
+
+	w.commit(clone, "d.txt", "four\n")
+	w.must(laptop, clone, "push", "-q", "--dry-run", "origin", "main")
+	if got := w.must(nil, bare, "rev-parse", "main"); got != pushed {
+		t.Fatalf("dry-run push moved main to %s", got)
+	}
+
+	w.must(nil, clone, "switch", "-q", "-c", "topic")
+	topic := w.commit(clone, "e.txt", "five\n")
+	w.must(laptop, clone, "push", "-q", "origin", "topic", "main")
+	if b := w.branches("demo"); !strings.Contains(b, `"topic":"`+topic) {
+		t.Fatalf("new branch missing: %s", b)
+	}
+	main := w.must(nil, bare, "rev-parse", "main")
+
+	w.must(nil, clone, "switch", "-q", "main")
+	w.must(nil, clone, "reset", "-q", "--hard", first)
+	w.commit(clone, "f.txt", "rewrite\n")
+	if out, err := w.git(laptop, clone, "push", "-q", "--force", "origin", "main"); err == nil {
+		t.Fatalf("force push accepted: %s", out)
+	}
+	if out, err := w.git(laptop, clone, "push", "-q", "origin", ":topic"); err == nil {
+		t.Fatalf("branch delete accepted: %s", out)
+	}
+	if got := w.must(nil, bare, "rev-parse", "main"); got != main {
+		t.Fatalf("force push rewrote main to %s", got)
+	}
+	if got := w.must(nil, bare, "rev-parse", "topic"); got != topic {
+		t.Fatalf("topic is %s", got)
+	}
+	w.must(nil, bare, "fsck", "--strict", "--no-progress")
+}
+
+func TestPushDenied(t *testing.T) {
+	w := newWorld(t)
+	bare, clone, _ := w.cloneDemo()
+	w.commit(clone, "c.txt", "three\n")
+	before := w.must(nil, bare, "for-each-ref")
+	for name, c := range map[string]struct {
+		as   *memsol.Client
+		want string
+	}{
+		"contact":  {w.eve.Client(appID), "owner only"},
+		"stranger": {w.mallory.Client(appID), "unknown person"},
+		"agent":    {w.laptop.Client(appID).AsAgent("k1"), "agents may not push"},
+	} {
+		out, err := w.git(c.as, clone, "push", "-q", "origin", "main")
+		if err == nil || !strings.Contains(out, c.want) {
+			t.Errorf("%s: err %v, output %q, want %q", name, err, out, c.want)
+		}
+	}
+	if after := w.must(nil, bare, "for-each-ref"); after != before {
+		t.Fatalf("refs changed:\n%s\n%s", before, after)
+	}
+	// An agent of mine may still read.
+	w.must(w.laptop.Client(appID).AsAgent("k1"), clone, "fetch", "-q", "origin")
+}
+
+func TestInterruptedPushKeepsRefs(t *testing.T) {
+	w := newWorld(t)
+	bare, clone, first := w.cloneDemo()
+	laptop := w.laptop.Client(appID)
+	big := w.commit(clone, "big.txt", noise(512<<10))
+
+	w.cutRead.Store(32 << 10)
+	if out, err := w.git(laptop, clone, "push", "-q", "origin", "main"); err == nil {
+		t.Fatalf("interrupted push succeeded: %s", out)
+	}
+	if got := w.must(nil, bare, "rev-parse", "main"); got != first {
+		t.Fatalf("interrupted push moved main to %s", got)
+	}
+	if out, err := w.git(nil, bare, "cat-file", "-e", big); err == nil {
+		t.Fatalf("partial push left the commit: %s", out)
+	}
+	w.must(nil, bare, "fsck", "--strict", "--no-progress")
+	objects, err := os.ReadDir(filepath.Join(bare, "objects"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range objects {
+		if strings.Contains(e.Name(), "incoming") {
+			t.Fatalf("quarantine left behind: %s", e.Name())
+		}
+	}
+
+	w.cutRead.Store(0)
+	w.must(laptop, clone, "push", "-q", "origin", "main")
+	if got := w.must(nil, bare, "rev-parse", "main"); got != big {
+		t.Fatalf("retry pushed %s", got)
+	}
+	w.must(nil, bare, "fsck", "--strict", "--no-progress")
 }

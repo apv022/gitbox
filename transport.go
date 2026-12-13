@@ -22,11 +22,12 @@ const appID = "git"
 
 // services are the only programs a stream may start, by the path segment that names them.
 // System Git speaks the protocol and builds and checks packs; ritbox only picks the repository.
-var services = map[string]bool{"upload-pack": true}
+var services = map[string]bool{"upload-pack": true, "receive-pack": true}
 
 // open checks a stream request against the caller and returns the repository directory and the
 // Git service to run. Paths are /git/<service>/<name>; only the owner's own devices may open
-// them, so no repository is reachable by a contact.
+// them, so no repository is reachable by a contact. Agents may fetch but not push: a push is a
+// write, and writes by agents go through approvals.
 func (s store) open(c sol.Caller, path string) (dir, service string, err *sol.Error) {
 	rest, ok := strings.CutPrefix(path, "/git/")
 	if !ok {
@@ -38,6 +39,9 @@ func (s store) open(c sol.Caller, path string) (dir, service string, err *sol.Er
 	}
 	if !c.Self {
 		return "", "", sol.Errorf("forbidden", "owner only")
+	}
+	if service == "receive-pack" && c.IsAgent() {
+		return "", "", sol.Errorf("forbidden", "agents may not push")
 	}
 	if !valid.MatchString(name) || strings.HasSuffix(name, ".git") {
 		return "", "", sol.Errorf("bad_request", "invalid repository name")
@@ -94,7 +98,8 @@ func writeErr(w io.Writer, msg string) error {
 
 // serveGit runs one Git service on dir with conn as its stdin and stdout, and closes conn when
 // the service exits. Sol streams have no half-close, so the service ending is what ends the
-// stream. Hooks are off for every service.
+// stream. Hooks are off for every service. A push is checked with fsck and may not rewrite or
+// delete a ref, so history already on the node is kept.
 func serveGit(ctx context.Context, conn net.Conn, dir, service string) error {
 	defer conn.Close()
 	ctx, cancel := context.WithCancel(ctx)
@@ -102,8 +107,12 @@ func serveGit(ctx context.Context, conn net.Conn, dir, service string) error {
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	args := []string{"-c", "core.hooksPath=" + os.DevNull, service}
-	if service == "upload-pack" {
+	switch service {
+	case "upload-pack":
 		args = append(args, "--strict")
+	case "receive-pack":
+		args = append(args[:2], "-c", "receive.fsckObjects=true", "-c", "receive.denyNonFastForwards=true",
+			"-c", "receive.denyDeletes=true", service)
 	}
 	cmd := exec.CommandContext(ctx, "git", append(args, ".")...)
 	cmd.Dir = dir
@@ -113,7 +122,9 @@ func serveGit(ctx context.Context, conn net.Conn, dir, service string) error {
 	if err != nil {
 		return err
 	}
-	cmd.Stdout = conn
+	// A dropped stream must not kill Git with SIGPIPE mid-write: it would skip its own cleanup
+	// (an interrupted push left its quarantine directory). Git sees EOF on stdin instead.
+	cmd.Stdout = &sink{w: conn}
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitWriter{w: &stderr, n: 4 << 10}
 	if err := cmd.Start(); err != nil {
@@ -127,6 +138,21 @@ func serveGit(ctx context.Context, conn net.Conn, dir, service string) error {
 		return fmt.Errorf("%v: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
+}
+
+// sink writes to w until a write fails, then drops everything and reports success.
+type sink struct {
+	w      io.Writer
+	failed bool
+}
+
+func (s *sink) Write(p []byte) (int, error) {
+	if !s.failed {
+		if _, err := s.w.Write(p); err != nil {
+			s.failed = true
+		}
+	}
+	return len(p), nil
 }
 
 // limitWriter keeps the first n bytes and drops the rest.

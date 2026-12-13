@@ -14,24 +14,35 @@ authorization and a successful restore.
 
 ### Transport: where it stands (2026-12-13)
 
-- Done: clone and fetch over Sol streams. Server: `transport.go` accepts `/git/upload-pack/<name>`
-  from the owner's own devices only (`Sol-Self`), runs `git upload-pack --strict .` with hooks
-  off and the user/system Git config ignored. Client: the binary run as `git-remote-sol`
-  (`helper.go`) implements the remote-helper `connect` capability for
-  `sol://<person>[/<device>]/<repo>` and only copies bytes.
+- Done: clone, fetch and push over Sol streams. Server: `transport.go` accepts
+  `/git/upload-pack/<name>` and `/git/receive-pack/<name>` from the owner's own devices only
+  (`Sol-Self`); the owner's agents may fetch but not push. It runs `git upload-pack --strict .`
+  or `git receive-pack .` with hooks off and the user/system Git config ignored; pushes run with
+  `receive.fsckObjects`, `receive.denyNonFastForwards` and `receive.denyDeletes`. A dropped
+  stream no longer kills Git with SIGPIPE (that left a push quarantine behind). Client: the
+  binary run as `git-remote-sol` (`helper.go`) implements the remote-helper `connect`
+  capability for `sol://<person>[/<device>]/<repo>` and only copies bytes.
 - Tests (`transport_test.go`): two synthetic devices of one person on memsol served over real
-  HTTP, real system Git and the real helper process. Clone, ls-remote, fetch with a new commit
-  and tag, history kept, `fsck --strict` clean. Denied: a paired contact (`owner only`, refs
-  unchanged), an unpaired person, a missing repo, no token. Path checks: traversal, `.git`
-  suffix, nested names, symlinked or non-directory repos, unknown services. The production
-  upgrade path (403 for a contact, 400 without the upgrade, 101 and a ref advertisement for the
-  owner). A fetch cut after 32 KiB of a 512 KiB pack leaves `origin/main` and both repos intact
-  and fsck-clean, and the retry succeeds.
-- Results: `make check` passes (gofmt, go vet, `go test -race`: 7 tests); `go test -race
-  -count=3` passes all 7 three times. No browser or phone tests apply. No CI is configured.
+  HTTP, real system Git and the real helper process.
+  - Clone, ls-remote, fetch with a new commit and tag, history kept, `fsck --strict` clean.
+  - Push: fast-forward lands and the `git.branches` action shows it; `push --dry-run` changes
+    nothing; a new branch lands; force push and branch delete are refused with refs unchanged.
+  - Denied: a paired contact (`owner only`), an unpaired person, a missing repo, no token, and
+    an agent pushing (`agents may not push`, its fetch still works); refs unchanged each time.
+  - Path checks: traversal, `.git` suffix, nested names, symlinked or non-directory repos,
+    unknown services; the production upgrade path (403 contact, 400 without the upgrade, 101
+    and a ref advertisement for the owner).
+  - Interrupted: a fetch cut after 32 KiB of a 512 KiB pack, and a push cut after 32 KiB, each
+    leave refs and both repos intact and fsck-clean (no quarantine left, partial commit absent);
+    each retry succeeds.
+- Results: `make check` passes (gofmt, go vet, `go test -race`: 10 tests); `go test -race
+  -count=3` passes all 10 three times. Mutation checks: dropping the owner check, the agent
+  push check or the non-fast-forward rule each makes the tests fail. No browser or phone tests
+  apply. No CI is configured.
 - Not tested: two real Sol daemons (needs the Sol item below).
-- Next: push (`receive-pack`) as its own tested commit: owner devices only, agents read-only,
-  fsck on receive, no non-fast-forward or delete, interrupted push leaves refs unchanged.
+- Next: once Sol provides item 1, a two-daemon smoke test (clone, fetch, push, contact denied);
+  meanwhile a contained repo-local step: read-only branch/history views or a backup and restore
+  rehearsal script on disposable repos.
 
 ### What Sol must provide (contract)
 
@@ -42,7 +53,7 @@ authorization and a successful restore.
    stdin/stdout to the stream (the helper then execs it), or a desktop form of `sol app connect`
    that issues a token with the `dial` scope. Repro on a real node: install ritbox, `ln -s
    ritbox git-remote-sol` on `PATH`, `git clone sol://<my person>/<home device>/demo` → fails
-   with `git-remote-sol: sol: SOL_API is not set`.
+   with `git-remote-sol: sol: SOL_API is not set`. The same token would carry pushes.
 2. Keep stream semantics as in v0.2.0-beta.6: no half-close; a stream ends when either side
    closes it. The helper never closes its side first.
 3. Nothing new to pin: ritbox stays on `github.com/apv022/sol v0.2.0-beta.6`.
