@@ -58,6 +58,31 @@ authorization and a successful restore.
    closes it. The helper never closes its side first.
 3. Nothing new to pin: ritbox stays on `github.com/apv022/sol v0.2.0-beta.6`.
 
+### Self-hosted web forge
+
+Goal: a Forgejo-style GitHub alternative that can run on the owner's server and serve a Git
+section of their website (for example a dedicated Git subdomain). Keep private Sol transport as
+a separate way in; web users and ordinary Git clients should not need Sol. No public rollout
+until the owner authorizes it and the release gates below pass.
+
+1. **Read path first.** Default new repos to private. Add public or private browser views for
+   README, tree, files, branches, commit history, diffs and tags. Add ordinary HTTPS clone/fetch
+   URLs. Hide private repository names, refs and metadata from unauthorized users; apply the same
+   visibility policy to browse, search, archive downloads, and Git. Host name and URLs configurable.
+2. **Invite-only writes.** Keep visibility independent of roles: public can mean anyone reads,
+   only explicit writers push; private means only approved readers/writers access it. Repo-level
+   owner/admin, reader and writer roles, revocable narrowly scoped credentials, and audit records.
+   Protect the working branch from direct writes where configured; preserve safe default ref rules.
+   Anonymous pushes are never allowed. Verify the ordinary Git client path and role behavior on
+   disposable repositories before exposing an internet endpoint.
+3. **Forge workflow.** Add issues, pull requests with diffs and review/merge, branch protection,
+   and tags/releases as their own phase. Later assess SSH, GitHub/Forgejo metadata import and
+   integrations. Do not make running CI workflows on the same host the default.
+4. **Operations and cutover.** Rehearse a restore on another machine, compare refs/tags/objects and
+   ACLs, and verify a small test repository through a staging hostname before migrating. Keep
+   existing Forgejo/GitHub copies until the restore and write controls are proven; no live migration,
+   DNS change or deployment without separate authorization.
+
 ### Later
 
 Per-repository reader and writer access for contacts (an access list with owner-only actions
