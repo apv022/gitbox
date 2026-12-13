@@ -1,5 +1,5 @@
 {
- "id":"git","name":"Sol Git","version":"0.1.0","exec":"sol-git",
+ "id":"git","name":"Ritbox","version":"0.1.0","exec":"ritbox",
  "description":"Manage local bare Git repositories on a Sol node.",
  "scopes":["actions"],"runs_on":["any"],
  "actions":[

@@ -1,4 +1,4 @@
-module github.com/apv022/sol-git
+module github.com/apv022/ritbox
 
 go 1.27.4
 

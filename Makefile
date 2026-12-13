@@ -5,5 +5,5 @@ check:
 	go test -race ./...
 package:
 	mkdir -p build
-	go build -trimpath -o build/sol-git .
+	go build -trimpath -o build/ritbox .
 	cp app.json build/
