@@ -1,10 +1,634 @@
 {
- "id":"git","name":"Ritbox","version":"0.1.0","exec":"ritbox",
- "description":"Manage local bare Git repositories on a Sol node.",
- "scopes":["actions"],"runs_on":["any"],
- "actions":[
- {"name":"git.list","description":"List repositories","input":{"type":"object"},"effect":"read"},
- {"name":"git.create","description":"Create an empty bare repository","input":{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}},"effect":"write","approval":"agents"},
- {"name":"git.branches","description":"List branches and commit IDs","input":{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}},"effect":"read"}
+ "id": "git",
+ "name": "Ritbox",
+ "version": "0.2.0",
+ "exec": "ritbox",
+ "ui": "/",
+ "description": "A private-by-default Git forge on a Sol node: repositories, invitations, pull requests and signed releases.",
+ "scopes": [
+  "actions"
+ ],
+ "runs_on": [
+  "any"
+ ],
+ "actions": [
+  {
+   "name": "git.list",
+   "description": "List repositories",
+   "input": {
+    "type": "object"
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.create",
+   "description": "Create an empty bare repository (private unless public is true)",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "public": {
+      "type": "boolean"
+     }
+    }
+   },
+   "effect": "write",
+   "approval": "agents"
+  },
+  {
+   "name": "git.branches",
+   "description": "List branches and commit IDs",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.repo.get",
+   "description": "Show a repository's settings, members and open invitations",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.repo.set",
+   "description": "Change description, visibility, required approvals or forking; detach a mirror",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "public": {
+      "type": "boolean"
+     },
+     "approvals": {
+      "type": "integer"
+     },
+     "forks": {
+      "type": "boolean"
+     },
+     "detach_mirror": {
+      "type": "boolean"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.protect",
+   "description": "Protect branches matching a pattern (push: admins or nobody; empty removes the rule)",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "pattern",
+     "push"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "push": {
+      "type": "string",
+      "enum": [
+       "admins",
+       "nobody",
+       ""
+      ]
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.invite",
+   "description": "Make a one-time invitation to a repository",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "role"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "reader",
+       "writer",
+       "admin"
+      ]
+     },
+     "user": {
+      "type": "string"
+     },
+     "days": {
+      "type": "integer"
+     }
+    }
+   },
+   "effect": "write",
+   "output_secret": true
+  },
+  {
+   "name": "git.invite.revoke",
+   "description": "Revoke an invitation",
+   "input": {
+    "type": "object",
+    "required": [
+     "id"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.member.set",
+   "description": "Give a user a role in a repository, or none to remove them",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "user",
+     "role"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "user": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "none",
+       "reader",
+       "writer",
+       "admin"
+      ]
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.user.set",
+   "description": "Disable or enable an account, link it to a Sol person, or set its email",
+   "input": {
+    "type": "object",
+    "required": [
+     "user"
+    ],
+    "properties": {
+     "user": {
+      "type": "string"
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "sol_person": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.users",
+   "description": "List accounts",
+   "input": {
+    "type": "object"
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.token.create",
+   "description": "Create an access token (the password for HTTPS Git and web sign-in)",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "user": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "write": {
+      "type": "boolean"
+     },
+     "repos": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "days": {
+      "type": "integer"
+     }
+    }
+   },
+   "effect": "write",
+   "output_secret": true
+  },
+  {
+   "name": "git.token.revoke",
+   "description": "Revoke an access token",
+   "input": {
+    "type": "object",
+    "required": [
+     "id"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.tokens",
+   "description": "List access tokens (never their secrets)",
+   "input": {
+    "type": "object"
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.activity",
+   "description": "Show recent activity, for the node or one repository",
+   "input": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    }
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.mirror.import",
+   "description": "Mirror a repository from an https URL into a new read-only repository",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "source"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.mirror.sync",
+   "description": "Fetch a mirror again from its source",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "prune": {
+      "type": "boolean"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.issues",
+   "description": "List issues or pull requests",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "pulls": {
+      "type": "boolean"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "open",
+       "closed",
+       "all"
+      ]
+     }
+    }
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.issue.create",
+   "description": "Open an issue",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "title"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.issue.comment",
+   "description": "Comment on an issue or pull request",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "number",
+     "body"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "body": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.issue.state",
+   "description": "Close or reopen an issue or pull request",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "number",
+     "open"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "open": {
+      "type": "boolean"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.pull.create",
+   "description": "Open a pull request from a branch of this repository or a fork",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "base",
+     "head",
+     "title"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "base": {
+      "type": "string"
+     },
+     "head_repo": {
+      "type": "string"
+     },
+     "head": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.pull.review",
+   "description": "Review a pull request: approve, changes or comment",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "number",
+     "verdict"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "approve",
+       "changes",
+       "comment"
+      ]
+     },
+     "body": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.pull.merge",
+   "description": "Merge an approved pull request",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "number"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "method": {
+      "type": "string",
+      "enum": [
+       "merge",
+       "fast-forward",
+       ""
+      ]
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.releases",
+   "description": "List releases",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.release.create",
+   "description": "Create a draft release for a tag (made from target if it does not exist)",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "tag"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "target": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.release.publish",
+   "description": "Publish a draft release; its commit and files become fixed",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "tag"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.release.key",
+   "description": "Show the public key that signs release manifests",
+   "input": {
+    "type": "object"
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.backup",
+   "description": "Write a consistent snapshot of every repository, the forge state and release files to backups/",
+   "input": {
+    "type": "object"
+   },
+   "effect": "write"
+  }
  ]
 }

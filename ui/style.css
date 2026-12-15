@@ -1,0 +1,53 @@
+/* Ritbox: plain, readable, no scripts. Colours follow the system light or dark setting. */
+:root { color-scheme: light dark; --fg: #1b1f24; --muted: #57606a; --bg: #ffffff; --panel: #f6f8fa; --line: #d0d7de; --link: #0a58ca; --add: #dafbe1; --del: #ffebe9; --hunk: #ddf4ff; --bad: #b42318; --focus: #ff8c00; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --bg: #0d1117; --panel: #161b22; --line: #30363d; --link: #6cb6ff; --add: #12361f; --del: #4a1d1d; --hunk: #102a43; --bad: #ff8b80; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+a { color: var(--link); }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--bg); padding: .5rem; z-index: 2; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.top { border-bottom: 1px solid var(--line); background: var(--panel); }
+.top nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; padding: .5rem 1rem; max-width: 72rem; margin: 0 auto; }
+.top ul, .tabs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.top ul { margin-left: auto; }
+.brand { font-weight: 700; text-decoration: none; color: var(--fg); }
+.repohead { max-width: 72rem; margin: 0 auto; padding: .75rem 1rem 0; border-bottom: 1px solid var(--line); }
+.tabs { padding: .25rem 0 .5rem; }
+main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.6rem; margin: .5rem 0 1rem; overflow-wrap: anywhere; }
+h2 { font-size: 1.25rem; margin-top: 2rem; }
+.small { font-size: 1rem; margin: 0 0 .25rem; }
+.badge { display: inline-block; border: 1px solid var(--line); border-radius: 1rem; padding: 0 .5rem; font-size: .8rem; color: var(--muted); }
+.note { color: var(--muted); font-size: .9rem; }
+.mono, code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9rem; }
+.wide { width: 100%; }
+.list { padding-left: 1.25rem; }
+.list li { margin: .35rem 0; }
+table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; }
+caption { text-align: left; font-weight: 600; padding: .25rem 0; }
+th, td { border: 1px solid var(--line); padding: .3rem .5rem; text-align: left; vertical-align: top; }
+thead th { background: var(--panel); }
+table.code td, table.code th { border: 0; padding: 0 .5rem; }
+table.code pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+th.ln { color: var(--muted); text-align: right; user-select: none; font-weight: normal; width: 1%; }
+pre { background: var(--panel); border: 1px solid var(--line); padding: .75rem; overflow-x: auto; }
+pre.readme { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.diff span { display: block; }
+pre.diff .add { background: var(--add); }
+pre.diff .del { background: var(--del); }
+pre.diff .hunk { background: var(--hunk); }
+pre.diff .meta { font-weight: 700; }
+form.stack { display: grid; gap: .4rem; max-width: 36rem; margin: .5rem 0 1rem; }
+form.inline { display: inline-flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .25rem 0; }
+form.search input { min-width: 14rem; }
+input, select, textarea, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .5rem; }
+button { background: var(--panel); cursor: pointer; }
+button.link { border: 0; background: none; color: var(--link); text-decoration: underline; padding: 0; }
+button.danger { color: var(--bad); }
+fieldset { border: 1px solid var(--line); border-radius: 6px; }
+label.check { display: flex; gap: .5rem; align-items: baseline; }
+.error { color: var(--bad); font-weight: 600; }
+.clone label { display: inline-block; min-width: 9rem; }
+details { margin: 1rem 0; }

@@ -10,8 +10,9 @@ import (
 )
 
 func TestActions(t *testing.T) {
-	dir := t.TempDir()
-	h := store(dir).handler()
+	f := testForge(t)
+	dir := f.repos
+	h := f.solHandler()
 	call := func(action, body string, self, dry bool, want int) string {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/_sol/actions/git."+action, strings.NewReader(body))
@@ -51,4 +52,14 @@ func TestActions(t *testing.T) {
 	if !strings.Contains(call("branches", arg, true, false, 200), "main") {
 		t.Fatal("missing pushed branch")
 	}
+}
+
+// testForge opens a fresh data folder.
+func testForge(t *testing.T) *Forge {
+	t.Helper()
+	f, err := openForge(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
 }

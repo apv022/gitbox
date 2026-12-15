@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -24,44 +23,68 @@ const appID = "git"
 // System Git speaks the protocol and builds and checks packs; ritbox only picks the repository.
 var services = map[string]bool{"upload-pack": true, "receive-pack": true}
 
-// open checks a stream request against the caller and returns the repository directory and the
-// Git service to run. Paths are /git/<service>/<name>; only the owner's own devices may open
-// them, so no repository is reachable by a contact. Agents may fetch but not push: a push is a
-// write, and writes by agents go through approvals.
-func (s store) open(c sol.Caller, path string) (dir, service string, err *sol.Error) {
+// open checks a stream request against the caller and returns the repository, its directory,
+// the Git service to run and who is asking. Paths are /git/<service>/<name>. The owner's own
+// devices may fetch and push; the owner's agents may only fetch. A contact gets the roles of
+// the forge account linked to their Sol person, and otherwise only public repositories.
+// Refusals never say whether a private repository exists.
+func (f *Forge) open(c sol.Caller, path string) (name, dir, service string, p principal, role Role, err *sol.Error) {
 	rest, ok := strings.CutPrefix(path, "/git/")
 	if !ok {
-		return "", "", sol.Errorf("not_found", "no such stream")
+		return "", "", "", p, 0, sol.Errorf("not_found", "no such stream")
 	}
-	service, name, ok := strings.Cut(rest, "/")
+	service, name, ok = strings.Cut(rest, "/")
 	if !ok || !services[service] {
-		return "", "", sol.Errorf("not_found", "no such Git service")
+		return "", "", "", p, 0, sol.Errorf("not_found", "no such Git service")
 	}
-	if !c.Self {
-		return "", "", sol.Errorf("forbidden", "owner only")
+	p = f.solPrincipal(c)
+	if service == "receive-pack" && p.Agent {
+		return "", "", "", p, 0, sol.Errorf("forbidden", "agents may not push")
 	}
-	if service == "receive-pack" && c.IsAgent() {
-		return "", "", sol.Errorf("forbidden", "agents may not push")
+	if !validRepo(name) {
+		return "", "", "", p, 0, sol.Errorf("bad_request", "invalid repository name")
 	}
-	if !valid.MatchString(name) || strings.HasSuffix(name, ".git") {
-		return "", "", sol.Errorf("bad_request", "invalid repository name")
+	d, derr := f.repoDir(name)
+	role = f.role(p, name)
+	switch {
+	case role == RoleNone && !p.Owner && p.User == "":
+		return "", "", "", p, 0, sol.Errorf("forbidden", "owner only")
+	case derr != nil || role == RoleNone:
+		return "", "", "", p, 0, sol.Errorf("not_found", "unknown repository")
+	case service == "receive-pack" && role < RoleWrite:
+		return "", "", "", p, 0, sol.Errorf("forbidden", "write access required")
 	}
-	dir = filepath.Join(string(s), name+".git")
-	info, lerr := os.Lstat(dir)
-	if lerr != nil || !info.IsDir() {
-		return "", "", sol.Errorf("not_found", "unknown repository")
+	return name, d, service, p, role, nil
+}
+
+// solPrincipal maps a Sol caller to a forge principal.
+func (f *Forge) solPrincipal(c sol.Caller) principal {
+	if c.Self {
+		return principal{Owner: true, Agent: c.IsAgent(), Via: "sol", Write: true}
 	}
-	return dir, service, nil
+	p := principal{Via: "sol", Person: c.Person}
+	if c.Person == "" || c.IsAgent() {
+		return p
+	}
+	f.view(func(st *state) {
+		for _, u := range st.Users {
+			if u.SolPerson == c.Person && !u.Disabled {
+				p = principal{User: u.Name, Via: "sol", Write: true}
+				return
+			}
+		}
+	})
+	return p
 }
 
 // acceptStream answers a dialed stream from the daemon. Refusals are plain API errors, so the
 // dialer sees them before any Git traffic.
-func (s store) acceptStream(w http.ResponseWriter, r *http.Request) {
+func (f *Forge) acceptStream(w http.ResponseWriter, r *http.Request) {
 	if !sol.IsStream(r) {
 		sol.WriteError(w, sol.Errorf("bad_request", "not a sol-stream upgrade"))
 		return
 	}
-	dir, service, err := s.open(sol.CallerOf(r), r.URL.Path)
+	name, dir, service, p, role, err := f.open(sol.CallerOf(r), r.URL.Path)
 	if err != nil {
 		sol.WriteError(w, err)
 		return
@@ -70,22 +93,35 @@ func (s store) acceptStream(w http.ResponseWriter, r *http.Request) {
 	if aerr != nil {
 		return
 	}
-	if err := serveGit(r.Context(), conn, dir, service); err != nil {
-		log.Printf("git %s %s: %v", service, filepath.Base(dir), err)
-	}
+	f.serveService(r.Context(), conn, name, dir, service, p, role)
 }
 
 // serveStream serves a stream that is already open (memsol hands dialed streams over this way).
 // A refusal is sent as a Git ERR packet, which git prints as "remote error".
-func (s store) serveStream(ctx context.Context, conn net.Conn, c sol.Caller, path string) {
-	dir, service, err := s.open(c, path)
+func (f *Forge) serveStream(ctx context.Context, conn net.Conn, c sol.Caller, path string) {
+	name, dir, service, p, role, err := f.open(c, path)
 	if err != nil {
 		_ = writeErr(conn, err.Message)
 		conn.Close()
 		return
 	}
-	if err := serveGit(ctx, conn, dir, service); err != nil {
-		log.Printf("git %s %s: %v", service, filepath.Base(dir), err)
+	f.serveService(ctx, conn, name, dir, service, p, role)
+}
+
+func (f *Forge) serveService(ctx context.Context, conn net.Conn, name, dir, service string, p principal, role Role) {
+	var cfg, env []string
+	var before map[string]string
+	if service == "receive-pack" {
+		f.writes.RLock()
+		defer f.writes.RUnlock()
+		cfg, env = f.receiveArgs(p, name, role)
+		before, _ = allRefs(ctx, dir)
+	}
+	if err := serveGit(ctx, conn, dir, service, cfg, env); err != nil {
+		log.Printf("git %s %s: %v", service, name, err)
+	}
+	if service == "receive-pack" {
+		f.recordPush(ctx, p, name, dir, before, "sol")
 	}
 }
 
@@ -98,25 +134,22 @@ func writeErr(w io.Writer, msg string) error {
 
 // serveGit runs one Git service on dir with conn as its stdin and stdout, and closes conn when
 // the service exits. Sol streams have no half-close, so the service ending is what ends the
-// stream. Hooks are off for every service. A push is checked with fsck and may not rewrite or
-// delete a ref, so history already on the node is kept.
-func serveGit(ctx context.Context, conn net.Conn, dir, service string) error {
+// stream. Hooks are off unless cfg (the push settings from receiveArgs) installs the policy
+// hook; a push is checked with fsck and may not rewrite or delete a ref.
+func serveGit(ctx context.Context, conn net.Conn, dir, service string, cfg, env []string) error {
 	defer conn.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
-	args := []string{"-c", "core.hooksPath=" + os.DevNull, service}
-	switch service {
-	case "upload-pack":
+	args := []string{"-c", "core.hooksPath=" + os.DevNull}
+	args = append(append(args, cfg...), service)
+	if service == "upload-pack" {
 		args = append(args, "--strict")
-	case "receive-pack":
-		args = append(args[:2], "-c", "receive.fsckObjects=true", "-c", "receive.denyNonFastForwards=true",
-			"-c", "receive.denyDeletes=true", service)
 	}
 	cmd := exec.CommandContext(ctx, "git", append(args, ".")...)
 	cmd.Dir = dir
-	cmd.Env = gitEnv()
+	cmd.Env = append(gitEnv(), env...)
 	cmd.WaitDelay = 5 * time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

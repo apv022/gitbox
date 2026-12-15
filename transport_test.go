@@ -24,6 +24,9 @@ func TestMain(m *testing.M) {
 	if filepath.Base(os.Args[0]) == helperName {
 		os.Exit(helperMain(os.Args[1:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == hookArg {
+		os.Exit(preReceive(os.Getenv("RITBOX_POLICY"), os.Stdin, os.Stderr))
+	}
 	os.Exit(m.Run())
 }
 
@@ -37,6 +40,7 @@ type world struct {
 	home, laptop        *memsol.Device
 	repos, bin, homeDir string
 	h                   http.Handler
+	f                   *Forge
 	// cutWrite and cutRead, when positive, drop a stream after that many bytes from the
 	// server (fetch) or to the server (push).
 	cutWrite, cutRead atomic.Int64
@@ -50,8 +54,9 @@ func newWorld(t *testing.T) *world {
 	w.eve = w.n.AddPerson("eve")
 	w.n.Pair(w.apv, w.eve)
 	w.mallory = w.n.AddPerson("mallory")
-	s := store(w.repos)
-	w.h = s.handler()
+	s := testForge(t)
+	w.f, w.repos = s, s.repos
+	w.h = s.solHandler()
 	ctx := t.Context()
 	w.apv.OnDial(appID, func(c net.Conn, who sol.Caller, path string) {
 		if n := w.cutWrite.Load(); n > 0 {
@@ -247,8 +252,8 @@ func TestStreamAccessDenied(t *testing.T) {
 }
 
 func TestStreamPaths(t *testing.T) {
-	dir := t.TempDir()
-	s := store(dir)
+	s := testForge(t)
+	dir := s.repos
 	if err := os.Mkdir(filepath.Join(dir, "demo.git"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +265,7 @@ func TestStreamPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	self := sol.Caller{Person: "p", Device: "d", Self: true}
-	if got, svc, err := s.open(self, "/git/upload-pack/demo"); err != nil || got != filepath.Join(dir, "demo.git") || svc != "upload-pack" {
+	if _, got, svc, _, _, err := s.open(self, "/git/upload-pack/demo"); err != nil || got != filepath.Join(dir, "demo.git") || svc != "upload-pack" {
 		t.Fatalf("open demo: %q %q %v", got, svc, err)
 	}
 	for path, code := range map[string]string{
@@ -275,23 +280,23 @@ func TestStreamPaths(t *testing.T) {
 		"/git/upload-pack":           "not_found",
 		"/other/upload-pack/demo":    "not_found",
 	} {
-		if _, _, err := s.open(self, path); err == nil || err.Code != code {
+		if _, _, _, _, _, err := s.open(self, path); err == nil || err.Code != code {
 			t.Errorf("%s: %v, want %s", path, err, code)
 		}
 	}
-	if _, svc, err := s.open(self, "/git/receive-pack/demo"); err != nil || svc != "receive-pack" {
+	if _, _, svc, _, _, err := s.open(self, "/git/receive-pack/demo"); err != nil || svc != "receive-pack" {
 		t.Fatalf("owner push: %q %v", svc, err)
 	}
 	for _, path := range []string{"/git/upload-pack/demo", "/git/receive-pack/demo"} {
-		if _, _, err := s.open(sol.Caller{Person: "p", Device: "d"}, path); err == nil || err.Code != "forbidden" {
+		if _, _, _, _, _, err := s.open(sol.Caller{Person: "p", Device: "d"}, path); err == nil || err.Code != "forbidden" {
 			t.Fatalf("contact %s: %v", path, err)
 		}
 	}
 	agent := sol.Caller{Person: "p", Device: "d", Agent: "k1", Self: true}
-	if _, _, err := s.open(agent, "/git/upload-pack/demo"); err != nil {
+	if _, _, _, _, _, err := s.open(agent, "/git/upload-pack/demo"); err != nil {
 		t.Fatalf("agent fetch: %v", err)
 	}
-	if _, _, err := s.open(agent, "/git/receive-pack/demo"); err == nil || err.Code != "forbidden" {
+	if _, _, _, _, _, err := s.open(agent, "/git/receive-pack/demo"); err == nil || err.Code != "forbidden" {
 		t.Fatalf("agent push: %v", err)
 	}
 }

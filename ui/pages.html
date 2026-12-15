@@ -1,0 +1,417 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · {{.Site}}</title>
+<link rel="stylesheet" href="/-/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<nav aria-label="Site">
+<a class="brand" href="/">{{.Site}}</a>
+<form class="search" role="search" method="get" action="/"><label for="site-q" class="visually-hidden">Search repositories</label><input id="site-q" name="q" type="search" placeholder="Search repositories"></form>
+<ul>
+{{if .IsOwner}}<li><a href="/-/new">New repository</a></li><li><a href="/-/admin">Admin</a></li>{{end}}
+{{if .Signed}}<li><a href="/-/tokens">Tokens</a></li>{{if not .Sol}}<li><a href="/-/account">{{.Me}}</a></li><li><form method="post" action="/-/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form></li>{{end}}
+{{else}}<li><a href="/-/login">Sign in</a></li>{{end}}
+</ul>
+</nav>
+</header>
+{{with .Repo}}
+<div class="repohead">
+<p class="crumb"><a href="/{{.Name}}"><strong>{{.Name}}</strong></a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}{{if .ForkOf}} <span class="note">fork of <a href="/{{.ForkOf}}">{{.ForkOf}}</a></span>{{end}}</p>
+<nav aria-label="Repository">
+<ul class="tabs">
+<li><a href="/{{.Name}}">Code</a></li>
+<li><a href="/{{.Name}}/commits">History</a></li>
+<li><a href="/{{.Name}}/branches">Branches</a></li>
+<li><a href="/{{.Name}}/tags">Tags</a></li>
+<li><a href="/{{.Name}}/issues">Issues</a></li>
+<li><a href="/{{.Name}}/pulls">Pull requests</a></li>
+<li><a href="/{{.Name}}/releases">Releases</a></li>
+{{if .Admin}}<li><a href="/{{.Name}}/settings">Settings</a></li><li><a href="/{{.Name}}/activity">Activity</a></li>{{end}}
+</ul>
+</nav>
+</div>
+{{end}}
+<main id="main">
+{{end}}
+
+{{define "foot"}}
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "error"}}{{template "head" .}}
+<h1>{{.Title}}</h1>
+<p role="alert">{{.Message}}</p>
+<p><a href="/">Back to the repository list</a></p>
+{{template "foot" .}}{{end}}
+
+{{define "home"}}{{template "head" .}}
+<h1>Repositories</h1>
+{{if .Query}}<p>Results for “{{.Query}}”. <a href="/">Show all</a></p>{{end}}
+{{if .Repos}}
+<ul class="list">
+{{range .Repos}}<li><a href="/{{.Name}}"><strong>{{.Name}}</strong></a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}} <span class="note">{{role .Role}}</span>{{with .Description}}<br><span class="note">{{.}}</span>{{end}}</li>
+{{end}}</ul>
+{{else}}<p>No repositories to show.{{if not .Signed}} Sign in to see private repositories you were invited to.{{end}}</p>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "login"}}{{template "head" .}}
+<h1>Sign in</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<p>Use your user name and a token. The owner makes tokens with <code>sol do git.token.create</code>; invited people get one when they accept an invitation.</p>
+<form method="post" action="/-/login" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="next" value="{{.Next}}">
+<label for="user">User name</label><input id="user" name="user" autocomplete="username" required>
+<label for="token">Token</label><input id="token" name="token" type="password" autocomplete="current-password" required>
+<button>Sign in</button>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "invite"}}{{template "head" .}}
+<h1>Invitation</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{if .Invite.Repo}}
+<p>You are invited to <strong>{{.Invite.Repo}}</strong> as a <strong>{{role .Invite.Role}}</strong>. It expires {{date .Invite.Expires}}.</p>
+<form method="post" action="/-/invite" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="code" value="{{.Code}}">
+{{if .Signed}}<p>You will accept as <strong>{{.Me}}</strong>.</p>
+{{else if .Invite.User}}<p>Your account will be <strong>{{.Invite.User}}</strong>.</p>
+{{else}}<label for="iu">Choose a user name</label><input id="iu" name="user" pattern="[a-z0-9][a-z0-9_-]{0,38}" required aria-describedby="iu-help"><p id="iu-help" class="note">Lower-case letters, digits, - and _.</p>{{end}}
+<button>Accept</button>
+</form>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "token"}}{{template "head" .}}
+<h1>{{if .Welcome}}Welcome, {{.User}}{{else}}New token{{end}}</h1>
+<p>This is your token. It is shown only once: keep it in a password manager. Use it as the password for HTTPS Git and to sign in.</p>
+<p><label for="tok">Token for {{.User}}</label><input id="tok" readonly value="{{.Token}}" class="mono wide"></p>
+{{with .Clone}}<p>Git will ask for your user name and this token, for example on <code>git clone {{.}}</code>.</p>{{end}}
+<p><a href="/">Continue</a></p>
+{{template "foot" .}}{{end}}
+
+{{define "tokens"}}{{template "head" .}}
+<h1>Tokens</h1>
+<table>
+<caption>Your tokens{{if .Owner}} (as owner, everyone's){{end}}</caption>
+<thead><tr><th scope="col">Name</th><th scope="col">User</th><th scope="col">Access</th><th scope="col">Expires</th><th scope="col">State</th></tr></thead>
+<tbody>
+{{range .Tokens}}<tr><td>{{.Name}} <span class="note mono">{{.ID}}</span></td><td>{{.User}}</td><td>{{if .Write}}read and write{{else}}read only{{end}}{{with .Repos}}; only {{join . ", "}}{{end}}</td><td>{{date .Expires}}</td>
+<td>{{if .Revoked}}revoked{{else}}<form method="post" action="/-/tokens"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="revoke" value="{{.ID}}"><button aria-label="Revoke token {{.Name}} {{.ID}}">Revoke</button></form>{{end}}</td></tr>
+{{else}}<tr><td colspan="5">No tokens.</td></tr>{{end}}
+</tbody>
+</table>
+<h2>New token</h2>
+<form method="post" action="/-/tokens" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if .Owner}}<label for="tu">For user (empty: yourself)</label><input id="tu" name="user">{{end}}
+<label for="tn">Name</label><input id="tn" name="name" required>
+<label class="check"><input type="checkbox" name="write"> Allow pushes and other writes</label>
+<label for="tr">Only these repositories (space separated; empty: all you can access)</label><input id="tr" name="repos">
+<label for="td">Days valid (1 to 366)</label><input id="td" name="days" type="number" min="1" max="366" value="90">
+<button>Create token</button>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "account"}}{{template "head" .}}
+<h1>Account {{.User.Name}}</h1>
+<form method="post" action="/-/account" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="em">Email for merge commits</label><input id="em" name="email" type="email" value="{{.User.Email}}">
+<button>Save</button>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "new"}}{{template "head" .}}
+<h1>New repository</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/-/new" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="rn">Name</label><input id="rn" name="name" value="{{.Name}}" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,79}">
+<label for="rd">Description</label><input id="rd" name="description">
+<fieldset><legend>Visibility</legend>
+<label class="check"><input type="radio" name="visibility" value="private" checked> Private: only people you invite</label>
+<label class="check"><input type="radio" name="visibility" value="public"> Public: anyone can read and clone; only invited writers push</label>
+</fieldset>
+<button>Create</button>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "admin"}}{{template "head" .}}
+<h1>Administration</h1>
+<table>
+<caption>Accounts</caption>
+<thead><tr><th scope="col">User</th><th scope="col">Repositories</th><th scope="col">Sol person</th><th scope="col">State</th><th scope="col">Actions</th></tr></thead>
+<tbody>
+{{range .Users}}<tr><td>{{.Name}}{{if .Owner}} (owner){{end}}</td><td>{{join .Repos ", "}}</td><td class="mono">{{.SolPerson}}</td><td>{{if .Disabled}}disabled{{else}}active{{end}}</td>
+<td>{{if not .Owner}}<form method="post" action="/-/admin"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}">{{if .Disabled}}<button name="op" value="enable">Enable {{.Name}}</button>{{else}}<button name="op" value="disable">Disable {{.Name}}</button>{{end}}</form>
+<form method="post" action="/-/admin"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}"><input type="hidden" name="op" value="link"><label for="sp-{{.Name}}">Sol person for {{.Name}}</label> <input id="sp-{{.Name}}" name="person" value="{{.SolPerson}}" class="mono"> <button>Link</button></form>{{end}}</td></tr>
+{{end}}</tbody>
+</table>
+<h2>Import a mirror</h2>
+<form method="post" action="/-/admin" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="import">
+<label for="in">New repository name</label><input id="in" name="name" required>
+<label for="is">Source (https URL without credentials)</label><input id="is" name="source" required>
+<button>Import</button>
+</form>
+<h2>Recent activity</h2>
+{{template "events" .Activity}}
+{{template "foot" .}}{{end}}
+
+{{define "events"}}<table><caption class="visually-hidden">Activity</caption><thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Repository</th><th scope="col">Detail</th></tr></thead><tbody>
+{{range .}}<tr><td>{{date .Time}}</td><td>{{.Actor}}</td><td>{{.Action}}</td><td>{{.Repo}}</td><td class="mono">{{.Detail}}</td></tr>
+{{else}}<tr><td colspan="5">Nothing yet.</td></tr>{{end}}</tbody></table>{{end}}
+
+{{define "activity"}}{{template "head" .}}
+<h1>Activity</h1>
+{{template "events" .Activity}}
+{{template "foot" .}}{{end}}
+
+{{define "clone"}}<div class="clone"><h2 class="small">Clone</h2>
+<p><label for="https-url">HTTPS</label> <input id="https-url" readonly value="git clone {{.Clone}}" class="mono wide"></p>
+{{with .SolClone}}<p><label for="sol-url">Sol (your devices)</label> <input id="sol-url" readonly value="git clone {{.}}" class="mono wide"></p>{{end}}
+</div>{{end}}
+
+{{define "repo"}}{{template "head" .}}
+<h1>{{.Repo.Name}}</h1>
+{{with .Repo.Description}}<p>{{.}}</p>{{end}}
+{{template "clone" .Repo}}
+{{if .Ref}}
+<p>Branch <strong>{{.Ref}}</strong>{{with .Last}} · last commit <a href="/{{$.Repo.Name}}/commit/{{.ID}}">{{.Short}}</a> {{.Subject}} ({{.Author}}, {{date .Time}}){{end}}
+· <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}">Download tar.gz</a> · <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}&amp;format=zip">zip</a></p>
+{{template "entries" .}}
+{{with .Readme}}<section aria-labelledby="readme-h"><h2 id="readme-h">{{$.ReadmeName}}</h2><pre class="readme">{{.}}</pre>{{if $.ReadmeCut}}<p class="note">Cut short.</p>{{end}}</section>{{end}}
+{{else}}<p>This repository is empty. Push a branch to it:</p>
+<pre class="mono">git remote add origin {{.Repo.Clone}}
+git push origin main</pre>{{end}}
+{{if and .Signed .Repo.Forks}}<details><summary>Fork this repository</summary>
+<form method="post" action="/{{.Repo.Name}}/fork" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="fk">Name of your fork</label><input id="fk" name="name" required><button>Fork</button></form></details>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "entries"}}<table class="files"><caption class="visually-hidden">Files</caption><thead><tr><th scope="col">Name</th><th scope="col">Size</th></tr></thead><tbody>
+{{range .Entries}}<tr><td>{{if eq .Type "tree"}}<a href="/{{$.Repo.Name}}/tree?ref={{$.Ref}}&amp;path={{.Path}}">{{.Name}}/</a>{{else if eq .Type "blob"}}<a href="/{{$.Repo.Name}}/blob?ref={{$.Ref}}&amp;path={{.Path}}">{{.Name}}</a>{{else}}{{.Name}} <span class="note">({{.Type}})</span>{{end}}</td><td>{{if eq .Type "blob"}}{{size .Size}}{{end}}</td></tr>
+{{end}}</tbody></table>{{end}}
+
+{{define "path"}}<p class="crumb"><a href="/{{.Repo.Name}}/tree?ref={{.Ref}}">{{.Repo.Name}}</a>{{range crumbs .Path}} / <a href="/{{$.Repo.Name}}/tree?ref={{$.Ref}}&amp;path={{.Path}}">{{.Name}}</a>{{end}} <span class="note">at {{.Ref}}</span></p>{{end}}
+
+{{define "tree"}}{{template "head" .}}
+<h1>{{if .Path}}{{.Path}}{{else}}{{.Repo.Name}}{{end}}</h1>
+{{template "path" .}}
+{{template "entries" .}}
+<p><a href="/{{.Repo.Name}}/commits?ref={{.Ref}}&amp;path={{.Path}}">History of this folder</a></p>
+{{template "foot" .}}{{end}}
+
+{{define "blob"}}{{template "head" .}}
+<h1>{{.Path}}</h1>
+{{template "path" .}}
+<p>{{size .Size}} · <a href="/{{.Repo.Name}}/raw?ref={{.Ref}}&amp;path={{.Path}}">Raw</a> · <a href="/{{.Repo.Name}}/commits?ref={{.Ref}}&amp;path={{.Path}}">History</a></p>
+{{if .Binary}}<p>This file is binary. Use Raw to download it.</p>{{else}}
+<table class="code"><caption class="visually-hidden">Contents of {{.Path}}</caption><tbody>
+{{range $i, $l := .Lines}}<tr><th scope="row" class="ln">{{add $i 1}}</th><td><pre>{{$l}}</pre></td></tr>
+{{end}}</tbody></table>{{end}}
+{{if .Cut}}<p class="note">Only the first 2 MiB is shown.</p>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "commitlist"}}<ol class="list commits">{{range .}}<li><a href="/{{$.Repo}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}, {{date .Time}}</span></li>{{end}}</ol>{{end}}
+
+{{define "commits"}}{{template "head" .}}
+<h1>History of {{.Ref}}{{with .Path}}: {{.}}{{end}}</h1>
+<ol class="list commits">{{range .Commits}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}, {{date .Time}}</span></li>{{else}}<li>No commits.</li>{{end}}</ol>
+<nav aria-label="Pages"><p>{{with .Prev}}<a href="/{{$.Repo.Name}}/commits?ref={{$.Ref}}&amp;path={{$.Path}}&amp;page={{.}}">Newer</a> {{end}}{{if eq (printf "%v" .Prev) "0"}}<a href="/{{$.Repo.Name}}/commits?ref={{$.Ref}}&amp;path={{$.Path}}">Newer</a> {{end}}{{with .Next}}<a href="/{{$.Repo.Name}}/commits?ref={{$.Ref}}&amp;path={{$.Path}}&amp;page={{.}}">Older</a>{{end}}</p></nav>
+{{template "foot" .}}{{end}}
+
+{{define "diff"}}<pre class="diff" aria-label="Changes">{{range lines .}}<span class="{{.Class}}">{{.Text}}</span>
+{{end}}</pre>{{end}}
+
+{{define "commit"}}{{template "head" .}}
+<h1>{{.C.Subject}}</h1>
+<p class="mono">{{.C.ID}}</p>
+<p>{{.C.Author}} · {{date .C.Time}}{{range .C.Parents}} · parent <a href="/{{$.Repo.Name}}/commit/{{.}}" class="mono">{{short .}}</a>{{end}} · <a href="/{{.Repo.Name}}/tree?ref={{.C.ID}}">Browse files</a></p>
+{{with .C.Body}}<pre class="readme">{{.}}</pre>{{end}}
+<h2>Changes</h2>
+{{template "diff" .Diff}}
+{{if .Cut}}<p class="note">The diff is cut at 1 MiB.</p>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "compare"}}{{template "head" .}}
+<h1>Compare</h1>
+<form method="get" action="/{{.Repo.Name}}/compare" class="inline"><label for="cb">Base</label> <input id="cb" name="base" value="{{.Base}}" required> <label for="ch">Head</label> <input id="ch" name="head" value="{{.Head}}" required> <button>Compare</button></form>
+{{if .Commits}}<h2>Commits</h2><ol class="list commits">{{range .Commits}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}}</li>{{end}}</ol>{{end}}
+{{with .Diff}}<h2>Changes</h2>{{template "diff" .}}{{end}}
+{{if and .Signed .Commits}}<p><a href="/{{.Repo.Name}}/pulls/new?base={{.Base}}&amp;head={{.Head}}">Open a pull request</a></p>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "refs"}}{{template "head" .}}
+<h1>{{if eq .Kind "branches"}}Branches{{else}}Tags{{end}}</h1>
+<table><caption class="visually-hidden">{{.Kind}}</caption><thead><tr><th scope="col">Name</th><th scope="col">Commit</th><th scope="col">Date</th><th scope="col">Message</th></tr></thead><tbody>
+{{range .Refs}}<tr><td><a href="/{{$.Repo.Name}}/tree?ref={{.Name}}">{{.Name}}</a>{{if eq $.Kind "branches"}} · <a href="/{{$.Repo.Name}}/compare?base={{$.Repo.Default}}&amp;head={{.Name}}">compare</a>{{end}}</td><td><a href="/{{$.Repo.Name}}/commit/{{.Commit}}" class="mono">{{short .Commit}}</a></td><td>{{date .Time}}</td><td>{{.Subject}}</td></tr>
+{{else}}<tr><td colspan="4">None.</td></tr>{{end}}</tbody></table>
+{{template "foot" .}}{{end}}
+
+{{define "issues"}}{{template "head" .}}
+<h1>{{if eq .Kind "pulls"}}Pull requests{{else}}Issues{{end}}</h1>
+<p><a href="?state=open">Open</a> · <a href="?state=closed">Closed</a> · <a href="?state=all">All</a>{{if .Signed}} · <a href="/{{.Repo.Name}}/{{.Kind}}/new">New {{if eq .Kind "pulls"}}pull request{{else}}issue{{end}}</a>{{end}}</p>
+<form method="get" class="inline" role="search"><input type="hidden" name="state" value="{{.State}}"><label for="iq">Search</label> <input id="iq" name="q" type="search" value="{{.Query}}"> <button>Search</button></form>
+<ul class="list">{{range .Issues}}<li><a href="/{{$.Repo.Name}}/{{$.Kind}}/{{.Number}}">#{{.Number}} {{.Title}}</a> <span class="badge">{{if .Pull}}{{if .Pull.Merged}}merged{{else if .Open}}open{{else}}closed{{end}}{{else}}{{if .Open}}open{{else}}closed{{end}}{{end}}</span> <span class="note">by {{.Author}}, {{date .Created}}</span></li>
+{{else}}<li>Nothing here.</li>{{end}}</ul>
+{{template "foot" .}}{{end}}
+
+{{define "newissue"}}{{template "head" .}}
+<h1>{{.Title}}</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/{{.Repo.Name}}/{{.Kind}}/new" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if eq .Kind "pulls"}}
+<label for="pb">Merge into (base branch)</label><input id="pb" name="base" value="{{.Base}}" required list="branches">
+<label for="phr">From repository (empty: this one; or your fork)</label><input id="phr" name="head_repo" value="{{.HeadRepo}}">
+<label for="ph">From branch (head)</label><input id="ph" name="head" value="{{.HeadParam}}" required list="branches">
+<datalist id="branches">{{range .Branches}}<option value="{{.Name}}">{{end}}</datalist>
+{{end}}
+<label for="it">Title</label><input id="it" name="title" required maxlength="200">
+<label for="ib">Description</label><textarea id="ib" name="body" rows="10"></textarea>
+<button>Create</button>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "issue"}}{{template "head" .}}
+<h1>{{.Issue.Title}} <span class="note">#{{.Issue.Number}}</span></h1>
+<p><span class="badge">{{if .Issue.Pull}}{{if .Issue.Pull.Merged}}merged{{else if .Issue.Open}}open{{else}}closed{{end}}{{else}}{{if .Issue.Open}}open{{else}}closed{{end}}{{end}}</span> opened by {{.Issue.Author}} on {{date .Issue.Created}}{{with .Issue.Imported}} · imported from {{.}}{{end}}</p>
+{{with .Issue.Pull}}<p>Wants to merge <strong>{{.HeadRepo}}:{{.Head}}</strong> (<span class="mono">{{short .HeadSHA}}</span>) into <strong>{{.Base}}</strong>.{{if .Merged}} Merged by {{.MergedBy}} as <a href="/{{$.Repo.Name}}/commit/{{.MergeSHA}}" class="mono">{{short .MergeSHA}}</a> on {{date .MergedAt}}.{{end}}</p>{{end}}
+{{with .Issue.Body}}<pre class="readme">{{.}}</pre>{{end}}
+{{if .Issue.Pull}}
+{{with .Commits}}<h2>Commits</h2><ol class="list commits">{{range .}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}</span></li>{{end}}</ol>{{end}}
+{{with .Diff}}<h2>Changes</h2>{{template "diff" .}}{{end}}
+<h2>Reviews</h2>
+<ul class="list">{{range .Issue.Pull.Reviews}}<li><strong>{{.User}}</strong> {{if eq .State "approve"}}approved{{else if eq .State "changes"}}requested changes{{else}}commented{{end}} at <span class="mono">{{short .Commit}}</span>, {{date .Created}}{{with .Body}}<pre class="readme">{{.}}</pre>{{end}}</li>{{else}}<li>No reviews yet.</li>{{end}}</ul>
+{{if and .Signed .Issue.Open}}
+<form method="post" action="/{{.Repo.Name}}/pulls/{{.Issue.Number}}/review" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<fieldset><legend>Your review</legend>
+<label class="check"><input type="radio" name="verdict" value="comment" checked> Comment</label>
+<label class="check"><input type="radio" name="verdict" value="approve"> Approve</label>
+<label class="check"><input type="radio" name="verdict" value="changes"> Request changes</label>
+</fieldset>
+<label for="rb">Review comment</label><textarea id="rb" name="body" rows="4"></textarea>
+<button>Submit review</button>
+</form>
+{{end}}
+{{with .Merge}}{{if $.Issue.Open}}<h2>Merge</h2>
+<p>Approvals from writers on the latest commit: {{.Approvals}} of {{.Needed}} needed.</p>
+{{with .Conflicts}}<p class="error">Conflicting files: {{join . ", "}}</p>{{end}}
+{{if .Blocked}}<p role="status">Cannot merge yet: {{.Blocked}}.</p>
+{{else if $.Repo.Writer}}<form method="post" action="/{{$.Repo.Name}}/pulls/{{$.Issue.Number}}/merge" class="inline">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label for="mm">Method</label> <select id="mm" name="method"><option value="merge">Merge commit</option>{{if .FastForward}}<option value="fast-forward">Fast-forward</option>{{end}}</select>
+<button>Merge</button></form>{{else}}<p>Ready to merge; a writer can merge it.</p>{{end}}{{end}}{{end}}
+{{end}}
+<h2>Comments</h2>
+<ul class="list">{{range .Issue.Comments}}<li><strong>{{.Author}}</strong> <span class="note">{{date .Created}}</span><pre class="readme">{{.Body}}</pre></li>{{else}}<li>No comments.</li>{{end}}</ul>
+{{if .Signed}}
+<form method="post" action="/{{.Repo.Name}}/{{.Kind}}/{{.Issue.Number}}/comment" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="cb2">Add a comment</label><textarea id="cb2" name="body" rows="5" required></textarea>
+<button>Comment</button>
+</form>
+{{if not (and .Issue.Pull .Issue.Pull.Merged)}}<form method="post" action="/{{.Repo.Name}}/{{.Kind}}/{{.Issue.Number}}/state"><input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Issue.Open}}<input type="hidden" name="open" value="false"><button>Close</button>{{else}}<input type="hidden" name="open" value="true"><button>Reopen</button>{{end}}</form>{{end}}
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "releases"}}{{template "head" .}}
+<h1>Releases</h1>
+{{if .Repo.Writer}}<p><a href="/{{.Repo.Name}}/releases/new">New release</a></p>{{end}}
+<p class="note">Install from a release's signed manifest, never from a branch. Public key: <a href="/-/release-key">/-/release-key</a>.</p>
+<ul class="list">{{range .Releases}}<li><a href="/{{$.Repo.Name}}/release?tag={{.Tag}}"><strong>{{.Title}}</strong></a> <span class="badge">{{if .Draft}}draft{{else}}published{{end}}</span> <span class="note">{{.Tag}} at <span class="mono">{{short .Commit}}</span>, {{len .Assets}} files</span></li>{{else}}<li>No releases.</li>{{end}}</ul>
+{{template "foot" .}}{{end}}
+
+{{define "newrelease"}}{{template "head" .}}
+<h1>New release</h1>
+<form method="post" action="/{{.Repo.Name}}/releases/new" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="rt">Tag</label><input id="rt" name="tag" required list="tags">
+<datalist id="tags">{{range .Tags}}<option value="{{.Name}}">{{end}}</datalist>
+<label for="rg">Target branch or commit (only if the tag does not exist yet)</label><input id="rg" name="target">
+<label for="rti">Title</label><input id="rti" name="title">
+<label for="rn2">Notes</label><textarea id="rn2" name="notes" rows="8"></textarea>
+<button>Create draft</button>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "release"}}{{template "head" .}}
+<h1>{{.Rel.Title}}</h1>
+<p><span class="badge">{{if .Rel.Draft}}draft{{else}}published {{date .Rel.Published}}{{end}}</span> Tag <strong>{{.Rel.Tag}}</strong> at <a href="/{{.Repo.Name}}/commit/{{.Rel.Commit}}" class="mono">{{short .Rel.Commit}}</a>, by {{.Rel.Author}}</p>
+{{with .Rel.Notes}}<pre class="readme">{{.}}</pre>{{end}}
+<table><caption>Files</caption><thead><tr><th scope="col">Name</th><th scope="col">Size</th><th scope="col">SHA-256</th></tr></thead><tbody>
+{{range .Rel.Assets}}<tr><td><a href="/{{$.Repo.Name}}/release/download?tag={{$.Rel.Tag}}&amp;name={{.Name}}">{{.Name}}</a></td><td>{{size .Size}}</td><td class="mono">{{.SHA256}}</td></tr>{{else}}<tr><td colspan="3">No files.</td></tr>{{end}}
+</tbody></table>
+{{if not .Rel.Draft}}<p><a href="/{{.Repo.Name}}/release/manifest?tag={{.Rel.Tag}}">manifest.json</a> · <a href="/{{.Repo.Name}}/release/manifest.sig?tag={{.Rel.Tag}}">signature</a> (ML-DSA-87, <a href="/-/release-key">public key</a>)</p>{{end}}
+{{if and .Rel.Draft .Repo.Writer}}
+<h2>Add a file</h2>
+<form method="post" action="/{{.Repo.Name}}/release/upload?tag={{.Rel.Tag}}" enctype="multipart/form-data" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="af">File</label><input id="af" name="file" type="file" required>
+<label for="an">Name (empty: the file's name)</label><input id="an" name="name">
+<button>Upload</button>
+</form>
+<form method="post" action="/{{.Repo.Name}}/release/publish?tag={{.Rel.Tag}}"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Publish (files and commit become fixed)</button></form>
+{{end}}
+{{if or (and .Rel.Draft .Repo.Writer) .Repo.Admin}}<form method="post" action="/{{.Repo.Name}}/release/delete?tag={{.Rel.Tag}}"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="danger">Delete release</button></form>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "invited"}}{{template "head" .}}
+<h1>Invitation made</h1>
+<p>Send this to the person you invited. It works once{{if .Link}}; they open the link to accept{{end}}.</p>
+<p><label for="ic">Invitation code</label><input id="ic" readonly value="{{.Code}}" class="mono wide"></p>
+{{with .Link}}<p><label for="il">Link</label><input id="il" readonly value="{{.}}" class="mono wide"></p>{{end}}
+<p><a href="/{{.Repo.Name}}/settings">Back to settings</a></p>
+{{template "foot" .}}{{end}}
+
+{{define "settings"}}{{template "head" .}}
+<h1>Settings</h1>
+<h2>General</h2>
+<form method="post" action="/{{.Repo.Name}}/settings" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="sd">Description</label><input id="sd" name="description" value="{{.Meta.Description}}">
+<fieldset><legend>Visibility</legend>
+<label class="check"><input type="radio" name="visibility" value="private" {{if not .Meta.Public}}checked{{end}}> Private</label>
+<label class="check"><input type="radio" name="visibility" value="public" {{if .Meta.Public}}checked{{end}}> Public (anyone reads; only members write)</label>
+</fieldset>
+<label for="sa">Approving reviews needed to merge</label><input id="sa" name="approvals" type="number" min="0" max="10" value="{{.Meta.Approvals}}">
+<label class="check"><input type="checkbox" name="forks" {{if .Meta.Forks}}checked{{end}}> Allow signed-in readers to fork</label>
+{{if .Meta.Mirror}}<label class="check"><input type="checkbox" name="detach"> Stop mirroring {{.Meta.Mirror}} and accept pushes</label>{{end}}
+<button>Save</button>
+</form>
+<h2>Members</h2>
+<table><caption class="visually-hidden">Members</caption><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Change</th></tr></thead><tbody>
+{{range .Members}}<tr><td>{{.Name}}</td><td>{{role .Role}}</td><td><form method="post" action="/{{$.Repo.Name}}/settings/member" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}"><label for="mr-{{.Name}}" class="visually-hidden">Role for {{.Name}}</label><select id="mr-{{.Name}}" name="role"><option value="reader">reader</option><option value="writer">writer</option><option value="admin">admin</option><option value="none">remove</option></select> <button>Apply</button></form></td></tr>
+{{else}}<tr><td colspan="3">No members yet.</td></tr>{{end}}</tbody></table>
+<h3>Invite someone</h3>
+<form method="post" action="/{{.Repo.Name}}/settings/invite" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="ir">Role</label><select id="ir" name="role"><option value="reader">reader</option><option value="writer">writer</option><option value="admin">admin</option></select>
+<label for="iu2">For user name (optional; an existing account must sign in to accept)</label><input id="iu2" name="user">
+<label for="idays">Days valid</label><input id="idays" name="days" type="number" min="1" max="30" value="7">
+<button>Make invitation</button>
+</form>
+{{with .Invites}}<table><caption>Open invitations</caption><thead><tr><th scope="col">ID</th><th scope="col">Role</th><th scope="col">For</th><th scope="col">Expires</th><th scope="col">Revoke</th></tr></thead><tbody>
+{{range .}}<tr><td class="mono">{{.ID}}</td><td>{{role .Role}}</td><td>{{.User}}</td><td>{{date .Expires}}</td><td><form method="post" action="/{{$.Repo.Name}}/settings/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button>Revoke {{.ID}}</button></form></td></tr>{{end}}
+</tbody></table>{{end}}
+<h2>Protected branches</h2>
+<p class="note">Direct pushes and deletions of protected branches are refused; changes arrive through reviewed pull requests. Force pushes, ref deletions and moving tags are refused everywhere.</p>
+<ul class="list">{{range .Meta.Protected}}<li><strong>{{.Pattern}}</strong>: direct pushes by {{if eq .Push "admins"}}admins only{{else}}nobody{{end}}
+<form method="post" action="/{{$.Repo.Name}}/settings/protect" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="pattern" value="{{.Pattern}}"><input type="hidden" name="push" value=""><button>Remove rule {{.Pattern}}</button></form></li>{{else}}<li>None.</li>{{end}}</ul>
+<form method="post" action="/{{.Repo.Name}}/settings/protect" class="inline">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="pp">Branch pattern</label> <input id="pp" name="pattern" required>
+<label for="pw">Direct pushes by</label> <select id="pw" name="push"><option value="admins">admins only</option><option value="nobody">nobody</option></select>
+<button>Protect</button>
+</form>
+{{template "foot" .}}{{end}}
