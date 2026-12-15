@@ -686,3 +686,22 @@ func TestDryRuns(t *testing.T) {
 		t.Fatalf("agent write: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// TestNewerStateRefused: an older build does not open, and so cannot rewrite, a data folder a
+// newer build has changed; the files stay as they were.
+func TestNewerStateRefused(t *testing.T) {
+	root := t.TempDir()
+	if _, err := openForge(root); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(root, "forge", "state.json")
+	if err := os.WriteFile(p, []byte(`{"version":99,"future":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openForge(root); err == nil || !strings.Contains(err.Error(), "newer Ritbox") {
+		t.Fatalf("opened a newer data folder: %v", err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != `{"version":99,"future":true}` {
+		t.Fatal("the newer state was changed")
+	}
+}

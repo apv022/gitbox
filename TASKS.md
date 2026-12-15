@@ -5,80 +5,84 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
-## Ritbox to Forgejo parity
+## Ritbox forge: where it stands (2026-12-15)
 
-Authenticated Git transport between Sol nodes (clone, fetch, push), access control, branch and
-diff UI, mirror import, backup and restore rehearsal, then a reversible cutover. Keep Forgejo
-running until every gate passes. Mirror import and cutover stay gated on verified transport,
-authorization and a successful restore.
+APV assigned this pass outside Codex. Commits on `feature/repositories`: 99b901b (forge, HTTPS
+Git, roles, contributions, releases, import, backup and the acceptance tests), d235996 (page
+landmarks and release default after the browser check), and the commit that adds this report
+(state format guard, README operations guide). README.md describes the design and the
+operations steps; this file keeps status and open work.
 
-### Transport: where it stands (2026-12-13)
+### Done and tested
 
-- Done: clone, fetch and push over Sol streams. Server: `transport.go` accepts
-  `/git/upload-pack/<name>` and `/git/receive-pack/<name>` from the owner's own devices only
-  (`Sol-Self`); the owner's agents may fetch but not push. It runs `git upload-pack --strict .`
-  or `git receive-pack .` with hooks off and the user/system Git config ignored; pushes run with
-  `receive.fsckObjects`, `receive.denyNonFastForwards` and `receive.denyDeletes`. A dropped
-  stream no longer kills Git with SIGPIPE (that left a push quarantine behind). Client: the
-  binary run as `git-remote-sol` (`helper.go`) implements the remote-helper `connect`
-  capability for `sol://<person>[/<device>]/<repo>` and only copies bytes.
-- Tests (`transport_test.go`): two synthetic devices of one person on memsol served over real
-  HTTP, real system Git and the real helper process.
-  - Clone, ls-remote, fetch with a new commit and tag, history kept, `fsck --strict` clean.
-  - Push: fast-forward lands and the `git.branches` action shows it; `push --dry-run` changes
-    nothing; a new branch lands; force push and branch delete are refused with refs unchanged.
-  - Denied: a paired contact (`owner only`), an unpaired person, a missing repo, no token, and
-    an agent pushing (`agents may not push`, its fetch still works); refs unchanged each time.
-  - Path checks: traversal, `.git` suffix, nested names, symlinked or non-directory repos,
-    unknown services; the production upgrade path (403 contact, 400 without the upgrade, 101
-    and a ref advertisement for the owner).
-  - Interrupted: a fetch cut after 32 KiB of a 512 KiB pack, and a push cut after 32 KiB, each
-    leave refs and both repos intact and fsck-clean (no quarantine left, partial commit absent);
-    each retry succeeds.
-- Results: `make check` passes (gofmt, go vet, `go test -race`: 10 tests); `go test -race
-  -count=3` passes all 10 three times. Mutation checks: dropping the owner check, the agent
-  push check or the non-fast-forward rule each makes the tests fail. No browser or phone tests
-  apply. No CI is configured.
-- Not tested: two real Sol daemons (needs the Sol item below).
-- Next: once Sol provides item 1, a two-daemon smoke test (clone, fetch, push, contact denied);
-  meanwhile a contained repo-local step: read-only branch/history views or a backup and restore
-  rehearsal script on disposable repos.
+- **Git paths.** Sol streams as before (`transport.go`, `helper.go`), now with forge roles: a
+  Sol contact linked to a Ritbox account gets that account's role, unlinked contacts read
+  public repositories only, agents never push. Smart HTTP for ordinary Git clients
+  (`githttp.go`) with Basic user:token or a session. Pushes go through a pre-receive policy
+  hook plus `receive.fsckObjects`, `denyNonFastForwards`, `denyDeletes`.
+- **Forge.** Private by default; visibility apart from owner/admin, writer, reader; invites,
+  scoped and expiring tokens, sessions with CSRF, account disable, Sol person links, activity
+  log. Browse, search, archives and Git use one permission check, and private and missing
+  repositories look the same. Bounded Git calls only (no shell, no free paths).
+- **Contribution loop.** Issues, comments, pull requests (same repository and forks), reviews
+  (author cannot approve their own), merge commit or fast-forward with a CAS ref update,
+  protected branches, immutable tags, releases with files and an ML-DSA-87 signed manifest.
+- **Operations.** Mirror import and sync, GitHub/Forgejo metadata import (issues, comments,
+  pull requests, releases with files), backup, restore into an empty folder, verify; a newer
+  state format is refused so a rollback cannot rewrite it. 29 Sol actions, all writes with dry
+  runs, agent rules from the manifest approvals.
+- **Tests** (`make check`: gofmt, vet, `go test -race`, 17 tests; also `-race -count=3`).
+  `TestAcceptance` with real Git over HTTP: private repository hidden from anonymous and
+  outsiders → reader and writer invited → reader clones, reader push refused → writer pushes a
+  topic branch, main/force/delete refused → pull request in the web UI, author self-approval
+  and unapproved merge refused, owner reviews and merges → release drafted, file added,
+  published, manifest signature verified, later upload and tag move refused → a push cut
+  mid-pack changes no ref → member removal and token revocation take effect for Git and web →
+  backup, restore on a second data folder, clone again: refs, history, release, signing key,
+  pull request and permissions match. Also `TestPublicRepository` (anonymous HTTPS clone,
+  browse, archive, search hides private names, anonymous push refused, Sol headers ignored),
+  `TestForkPullRequest`, `TestMirrorAndMetadataImport` (GitHub-shaped API fixture),
+  `TestSolAccessUsesForgeRoles`, `TestDryRuns`, `TestNewerStateRefused`, and the earlier
+  transport tests.
+- **Browser check** (headless Chromium + axe-core, script kept outside the repo): light and
+  dark, 1280 and 390 px, 43 page loads including sign-in, new issue, comment, pull request and
+  draft release; no serious or critical findings; first Tab reaches the skip link.
+- **Real Sol (beta.9 built from the published module, three disposable daemons on one host:
+  owner's home and laptop, one contact).** `sol app install` of this build as `git` 0.2.0;
+  `sol do git.create` (dry run and real), `git.list`, `git.repo.get` through the daemon; the
+  daemon's app UI serves the pages to the owner. From the laptop over Solnet (`sol service add
+  git-http`, SOCKS proxy): clone, push and clone again with a Ritbox token; anonymous
+  `ls-remote` of the private repository refused; the contact's `sol tunnel open` to the
+  unshared service refused.
+- **Mirror and restore rehearsal** (disposable folders): `import` of github.com/apv022/ritbox
+  plus `import-meta` (it has no issues, pull requests or releases) → backup → restore on a
+  second folder → `verify` clean → HTTPS mirror clone of the restored copy matches GitHub
+  (refs, 11 commits, fsck clean); the private repository stays 401 and its invitation carried
+  over. The GitHub source was only read.
 
-### What Sol must provide (contract)
+### What still depends on Sol
 
-1. A credential for a desktop command-line program to dial as the person. `git-remote-sol` runs
-   under the user's git, not under the daemon, so it has no `SOL_APP_TOKEN`; external-app
-   registration is Android-only (package and certificate binding). Either of these is enough:
-   `sol dial --person P [--device D] --app git --path /git/upload-pack/NAME` that joins
-   stdin/stdout to the stream (the helper then execs it), or a desktop form of `sol app connect`
-   that issues a token with the `dial` scope. Repro on a real node: install ritbox, `ln -s
-   ritbox git-remote-sol` on `PATH`, `git clone sol://<my person>/<home device>/demo` → fails
-   with `git-remote-sol: sol: SOL_API is not set`. The same token would carry pushes.
-2. Keep stream semantics as in v0.2.0-beta.6: no half-close; a stream ends when either side
-   closes it. The helper never closes its side first.
-3. Nothing new to pin: ritbox stays on `github.com/apv022/sol v0.2.0-beta.6`.
+1. **`sol://` remotes from a desktop shell.** Unchanged in beta.9: no `sol dial` and no desktop
+   token with the `dial` scope (`sol app connect` registers Android apps only). On a real laptop
+   node `git clone sol://<person>/home/demo` stops with `git-remote-sol: sol: SOL_API is not
+   set`. Either `sol dial --person P [--device D] --app git --path /git/upload-pack/NAME` joining
+   stdin/stdout to the stream, or a desktop form of `sol app connect` issuing a `dial` token,
+   is enough; the helper is ready. Meanwhile owner devices use HTTPS over Solnet (README).
+2. Keep stream semantics as in beta.6 (no half-close). Ritbox still builds against
+   `github.com/apv022/sol v0.2.0-beta.6`; beta.9 runs it unchanged (tested above). Moving the
+   pin to beta.9 is a separate small step.
 
-### Self-hosted web forge (in progress, 2026-12-15)
+### Next steps
 
-Built in this pass (owner assigned it outside Codex): a public HTTPS listener (`cfg.HTTPAddr`)
-next to the Sol app UI, smart-HTTP clone/fetch/push through system Git, private-by-default
-repositories, owner/admin/writer/reader roles kept apart from visibility, invitations,
-revocable scoped tokens, sessions with CSRF, activity log, issues, pull requests (same repo and
-forks) with review and merge (merge-tree, CAS ref update), protected branches enforced by a
-pre-receive hook, immutable tags, releases with files and an ML-DSA-87 signed manifest kept
-apart from Git, mirror import/sync, GitHub/Forgejo metadata import, backup/restore/verify, and
-29 Sol actions with dry runs. `forge_test.go` runs the end-to-end acceptance with real Git over
-HTTP. Browser check (headless Chromium + axe-core, light and dark, desktop and phone width,
-43 page loads incl. sign-in, new issue, comment, pull request, draft release): no serious or
-critical findings after fixing landmarks, duplicate search labels and the release target
-default; first Tab reaches the skip link. Still to do in this pass: two real Sol daemons, a real
-mirror and restore rehearsal, README/operations docs, final report here.
-
-### Later
-
-Per-repository reader and writer access for contacts (an access list with owner-only actions
-and dry-run), read-only branch/history/diff views, backup and restore rehearsal on another
-machine, mirror import with ref, tag and object comparison.
+- CI: commit statuses that an outside runner posts with a repository-limited token, shown on
+  pull requests and optionally required before merge. Nothing runs builds on the forge host.
+- Forgejo metadata import against a live Forgejo (the cloud test host cannot reach Codeberg;
+  the Forgejo code path is the GitHub one with Forgejo field names) and a repository with real
+  issues and releases.
+- Git LFS (not supported: pointers stay in Git), SSH, labels and line comments.
+- Rendered Markdown for READMEs and issues (shown as plain text now, which is safe).
+- Before going live (APV's call, separately): staging hostname, TLS, then a reversible move of
+  one small repository; keep Forgejo and GitHub until restores and write controls hold there.
 
 ## Housekeeping
 

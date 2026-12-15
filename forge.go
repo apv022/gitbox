@@ -287,6 +287,9 @@ func openForge(root string) (*Forge, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	if st.Version > stateVersion {
+		return nil, fmt.Errorf("forge/state.json was written by a newer Ritbox (format %d, this build reads %d): install that version again, or restore the backup taken before the upgrade", st.Version, stateVersion)
+	}
 	st.init()
 	f.st = st
 	f.seen()
@@ -306,9 +309,13 @@ func openForge(root string) (*Forge, error) {
 	return f, nil
 }
 
+// stateVersion is the format of forge/state.json this build writes. A build refuses a newer
+// format rather than silently dropping fields it does not know, so a rollback is safe.
+const stateVersion = 1
+
 func (st *state) init() {
 	if st.Version == 0 {
-		st.Version = 1
+		st.Version = stateVersion
 	}
 	if st.Users == nil {
 		st.Users = map[string]*User{}
