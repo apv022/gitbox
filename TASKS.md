@@ -68,7 +68,10 @@ forks) with review and merge (merge-tree, CAS ref update), protected branches en
 pre-receive hook, immutable tags, releases with files and an ML-DSA-87 signed manifest kept
 apart from Git, mirror import/sync, GitHub/Forgejo metadata import, backup/restore/verify, and
 29 Sol actions with dry runs. `forge_test.go` runs the end-to-end acceptance with real Git over
-HTTP. Still to do in this pass: browser and accessibility check, two real Sol daemons, a real
+HTTP. Browser check (headless Chromium + axe-core, light and dark, desktop and phone width,
+43 page loads incl. sign-in, new issue, comment, pull request, draft release): no serious or
+critical findings after fixing landmarks, duplicate search labels and the release target
+default; first Tab reaches the skip link. Still to do in this pass: two real Sol daemons, a real
 mirror and restore rehearsal, README/operations docs, final report here.
 
 ### Later

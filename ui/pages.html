@@ -11,14 +11,13 @@
 <header class="top">
 <nav aria-label="Site">
 <a class="brand" href="/">{{.Site}}</a>
-<form class="search" role="search" method="get" action="/"><label for="site-q" class="visually-hidden">Search repositories</label><input id="site-q" name="q" type="search" placeholder="Search repositories"></form>
+<form class="search" role="search" aria-label="Repositories" method="get" action="/"><label for="site-q" class="visually-hidden">Search repositories</label><input id="site-q" name="q" type="search" placeholder="Search repositories"></form>
 <ul>
 {{if .IsOwner}}<li><a href="/-/new">New repository</a></li><li><a href="/-/admin">Admin</a></li>{{end}}
 {{if .Signed}}<li><a href="/-/tokens">Tokens</a></li>{{if not .Sol}}<li><a href="/-/account">{{.Me}}</a></li><li><form method="post" action="/-/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form></li>{{end}}
 {{else}}<li><a href="/-/login">Sign in</a></li>{{end}}
 </ul>
 </nav>
-</header>
 {{with .Repo}}
 <div class="repohead">
 <p class="crumb"><a href="/{{.Name}}"><strong>{{.Name}}</strong></a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}{{if .ForkOf}} <span class="note">fork of <a href="/{{.ForkOf}}">{{.ForkOf}}</a></span>{{end}}</p>
@@ -36,6 +35,7 @@
 </nav>
 </div>
 {{end}}
+</header>
 <main id="main">
 {{end}}
 
@@ -260,7 +260,7 @@ git push origin main</pre>{{end}}
 {{define "issues"}}{{template "head" .}}
 <h1>{{if eq .Kind "pulls"}}Pull requests{{else}}Issues{{end}}</h1>
 <p><a href="?state=open">Open</a> · <a href="?state=closed">Closed</a> · <a href="?state=all">All</a>{{if .Signed}} · <a href="/{{.Repo.Name}}/{{.Kind}}/new">New {{if eq .Kind "pulls"}}pull request{{else}}issue{{end}}</a>{{end}}</p>
-<form method="get" class="inline" role="search"><input type="hidden" name="state" value="{{.State}}"><label for="iq">Search</label> <input id="iq" name="q" type="search" value="{{.Query}}"> <button>Search</button></form>
+<form method="get" class="inline" role="search" aria-label="{{.Kind}}"><input type="hidden" name="state" value="{{.State}}"><label for="iq">Search</label> <input id="iq" name="q" type="search" value="{{.Query}}"> <button>Search</button></form>
 <ul class="list">{{range .Issues}}<li><a href="/{{$.Repo.Name}}/{{$.Kind}}/{{.Number}}">#{{.Number}} {{.Title}}</a> <span class="badge">{{if .Pull}}{{if .Pull.Merged}}merged{{else if .Open}}open{{else}}closed{{end}}{{else}}{{if .Open}}open{{else}}closed{{end}}{{end}}</span> <span class="note">by {{.Author}}, {{date .Created}}</span></li>
 {{else}}<li>Nothing here.</li>{{end}}</ul>
 {{template "foot" .}}{{end}}
@@ -338,7 +338,7 @@ git push origin main</pre>{{end}}
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="rt">Tag</label><input id="rt" name="tag" required list="tags">
 <datalist id="tags">{{range .Tags}}<option value="{{.Name}}">{{end}}</datalist>
-<label for="rg">Target branch or commit (only if the tag does not exist yet)</label><input id="rg" name="target">
+<label for="rg">Target branch or commit (only if the tag does not exist yet)</label><input id="rg" name="target" value="{{.Repo.Default}}">
 <label for="rti">Title</label><input id="rti" name="title">
 <label for="rn2">Notes</label><textarea id="rn2" name="notes" rows="8"></textarea>
 <button>Create draft</button>
