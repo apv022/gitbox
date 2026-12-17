@@ -127,6 +127,10 @@
      "name": {
       "type": "string"
      },
+     "require_compile": {
+      "type": "boolean",
+      "description": "Require the version 2 Go compile recipe. Omit to preserve the existing requirement."
+     },
      "enabled": {
       "type": "boolean"
      }

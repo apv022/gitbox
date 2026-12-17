@@ -41,6 +41,22 @@ func TestActions(t *testing.T) {
 	if !strings.Contains(call("list", "{}", true, false, 200), "demo") {
 		t.Fatal("missing repo")
 	}
+	const gate = `{"name":"demo","enabled":true,"require_compile":true}`
+	call("ci.require", gate, false, false, 403)
+	call("ci.require", `{"name":"demo","enabled":false,"require_compile":true}`, true, false, 400)
+	call("ci.require", gate, true, true, 200)
+	if m := f.repoMeta("demo"); m.RequireCI || m.RequireCompile {
+		t.Fatal("dry run changed CI policy")
+	}
+	call("ci.require", gate, true, false, 200)
+	call("ci.require", `{"name":"demo","enabled":true}`, true, false, 200)
+	restored, err := openForge(f.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := restored.repoMeta("demo"); !m.RequireCI || !m.RequireCompile {
+		t.Fatal("compile requirement lost")
+	}
 	work := t.TempDir()
 	for _, args := range [][]string{{"init", "-b", "main"}, {"-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "first"}, {"push", filepath.Join(dir, "demo.git"), "main"}} {
 		cmd := exec.Command("git", args...)

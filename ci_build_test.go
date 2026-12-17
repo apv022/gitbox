@@ -44,16 +44,30 @@ func rehearseBuild(t *testing.T, s *site, admin *browser, image, base string) {
 	if out, err := exec.CommandContext(ctx, "go", "build", "-o", adapter, "./cmd/gitbox-compile").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	if err := f.setRepo(ctx, owner(), "imp", repoSettings{Detach: true}, false); err != nil {
-		t.Fatal(err)
+	actions := f.solHandler()
+	action := func(name string, data map[string]any) string {
+		t.Helper()
+		data["name"] = "imp"
+		b, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/_sol/actions/git."+name, bytes.NewReader(b))
+		req.Header.Set("Sol-Self", "1")
+		w := httptest.NewRecorder()
+		actions.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+		return w.Body.String()
 	}
-	if err := f.setRequiredCI(owner(), "imp", true, false); err != nil {
-		t.Fatal(err)
-	}
-	token, err := f.ciGrant(owner(), "imp", false)
+	action("repo.set", map[string]any{"detach_mirror": true})
+	action("ci.require", map[string]any{"enabled": true, "require_compile": true})
+	grant, err := f.adminCommand("ci-enroll", []string{"-name", "imp"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	token := grant.(map[string]string)["runner_token"]
 	writer := invitee(t, f, "imp", RoleWrite, "dev")
 	reader := invitee(t, f, "imp", RoleRead, "builder")
 	work := s.clone(writer, "imp")
@@ -80,9 +94,7 @@ func rehearseBuild(t *testing.T, s *site, admin *browser, image, base string) {
 			t.Fatalf("review %d %s", code, body)
 		}
 		id := []string{"broken", "fixed"}[i]
-		if err := f.ciEnqueue(ctx, owner(), "imp", id, head, false); err != nil {
-			t.Fatal(err)
-		}
+		action("ci.enqueue", map[string]any{"id": id, "commit": head})
 		post := func(status, digest string) ciJob {
 			b, _ := json.Marshal(map[string]string{"repo": "imp", "id": id, "status": status, "commit": head, "workflow": digest})
 			req := httptest.NewRequest(http.MethodPost, "/runner/v1/job", bytes.NewReader(b))
@@ -123,6 +135,10 @@ func rehearseBuild(t *testing.T, s *site, admin *browser, image, base string) {
 		if got := post(status, digest); got.Status != []string{"failure", "success"}[i] || got.Log != "" {
 			t.Fatalf("build %s: %s", id, got.Status)
 		}
+		report := action("ci.status", map[string]any{"id": id})
+		if !strings.Contains(report, head) || !strings.Contains(report, status) || strings.Contains(report, token) || strings.Contains(report, ciDigest(token)) {
+			t.Fatal("incorrect or sensitive status report")
+		}
 		code, _, body := admin.post(pull, pull+"/merge", url.Values{"method": {"fast-forward"}})
 		main := refsOf(t, f, "imp")["refs/heads/main"]
 		if i == 0 && (code != 409 || main != base || !strings.Contains(body, "trusted CI")) || i == 1 && (code != 303 || main != head) {
@@ -134,10 +150,7 @@ func rehearseBuild(t *testing.T, s *site, admin *browser, image, base string) {
 	if code, _ := s.browser().get(raw); code != 404 {
 		t.Fatal("private raw accessible")
 	}
-	public := true
-	if err := f.setRepo(ctx, owner(), "imp", repoSettings{Public: &public}, false); err != nil {
-		t.Fatal(err)
-	}
+	action("repo.set", map[string]any{"public": true})
 	if code, body := s.browser().get(raw); code != 200 || body != good {
 		t.Fatal("wrong merged source")
 	}

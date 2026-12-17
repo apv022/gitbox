@@ -123,13 +123,14 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 	})
 	reg("git.ci.require", func(ctx context.Context, p principal, c sol.Call) (any, error) {
 		var in struct {
-			Name    string `json:"name"`
-			Enabled bool   `json:"enabled"`
+			Name           string `json:"name"`
+			Enabled        bool   `json:"enabled"`
+			RequireCompile *bool  `json:"require_compile"`
 		}
 		if err := args(c, &in); err != nil {
 			return nil, err
 		}
-		if err := f.setRequiredCI(p, in.Name, in.Enabled, c.DryRun); err != nil {
+		if err := f.setRequiredCI(p, in.Name, in.Enabled, in.RequireCompile, c.DryRun); err != nil {
 			return nil, err
 		}
 		return done(c.DryRun, "set protected merge CI", in.Name), nil

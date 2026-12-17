@@ -251,9 +251,18 @@ func ciDigest(token string) string {
 }
 
 // setRequiredCI is explicit, owner-only and never enabled by import or runner enrollment.
-func (f *Forge) setRequiredCI(p principal, repo string, enable, dry bool) error {
-	if _, err := f.ciOwner(p, repo); err != nil || dry {
+func (f *Forge) setRequiredCI(p principal, repo string, enable bool, compile *bool, dry bool) error {
+	if _, err := f.ciOwner(p, repo); err != nil {
 		return err
+	}
+	if !enable && compile != nil && *compile {
+		return fail("bad_request", "compilation requires enabled CI")
+	}
+	if dry {
+		if enable && len(f.repoMeta(repo).Protected) == 0 {
+			return fail("conflict", "protect a branch before requiring CI")
+		}
+		return nil
 	}
 	f.writes.Lock()
 	defer f.writes.Unlock()
@@ -263,6 +272,9 @@ func (f *Forge) setRequiredCI(p principal, repo string, enable, dry bool) error 
 			return fail("conflict", "protect a branch before requiring CI")
 		}
 		m.RequireCI = enable
+		if compile != nil {
+			m.RequireCompile = *compile
+		}
 		return nil
 	}); err != nil {
 		return err
@@ -270,6 +282,9 @@ func (f *Forge) setRequiredCI(p principal, repo string, enable, dry bool) error 
 	event := "off"
 	if enable {
 		event = "on"
+		if f.repoMeta(repo).RequireCompile {
+			event = "on go-compile"
+		}
 	}
 	f.audit(p, "ci.require", repo, event)
 	return nil
@@ -309,6 +324,9 @@ func headCheckStatus(st *state, repo, head string, now time.Time) string {
 	}
 	if latest.Workflow == "" {
 		return "unavailable"
+	}
+	if st.meta(repo).RequireCompile && latest.Spec.Version != 2 {
+		return "compile required"
 	}
 	switch latest.Status {
 	case "queued", "canceled":

@@ -118,16 +118,17 @@ type Protection struct {
 // RepoMeta is the forge's record of a repository. Git itself (refs and objects) stays in the
 // bare repository; this is visibility, roles and rules.
 type RepoMeta struct {
-	Description string          `json:"description,omitempty"`
-	Public      bool            `json:"public,omitempty"`
-	Members     map[string]Role `json:"members,omitempty"`
-	Protected   []Protection    `json:"protected,omitempty"`
-	Approvals   int             `json:"approvals"`
-	RequireCI   bool            `json:"require_ci,omitempty"`
-	Forks       bool            `json:"forks,omitempty"`
-	ForkOf      string          `json:"fork_of,omitempty"`
-	Mirror      string          `json:"mirror,omitempty"`
-	Created     time.Time       `json:"created"`
+	Description    string          `json:"description,omitempty"`
+	Public         bool            `json:"public,omitempty"`
+	Members        map[string]Role `json:"members,omitempty"`
+	Protected      []Protection    `json:"protected,omitempty"`
+	Approvals      int             `json:"approvals"`
+	RequireCompile bool            `json:"require_compile,omitempty"`
+	RequireCI      bool            `json:"require_ci,omitempty"`
+	Forks          bool            `json:"forks,omitempty"`
+	ForkOf         string          `json:"fork_of,omitempty"`
+	Mirror         string          `json:"mirror,omitempty"`
+	Created        time.Time       `json:"created"`
 }
 
 func defaultMeta() *RepoMeta {

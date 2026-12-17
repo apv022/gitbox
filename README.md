@@ -52,6 +52,11 @@ forge host. An owner can opt into protected pull-request checks with the
 `git.ci.require` action. While enabled, protected branches refuse direct pushes
 and the reviewed head must have a successful latest run for its exact commit
 from the still-enrolled runner. Manual check metadata cannot satisfy the rule.
+The owner can pass `"require_compile": true` alongside `"enabled": true`
+to `git.ci.require` to block a downgrade to a version 1 hash-only recipe.
+Omitting `require_compile` preserves the previous setting (initially false).
+This policy trusts the enrolled worker to report the compiler result.
+It covers only `package.go` and does not establish that a whole project builds.
 Do not enable this on a live repo before an isolated runner and private
 transport are available; otherwise protected merges stay blocked.
 

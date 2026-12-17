@@ -298,13 +298,13 @@ func TestAcceptance(t *testing.T) {
 		t.Fatalf("review: %d\n%s", code, body)
 	}
 	// An owner opt-in must reject manual check metadata and direct pushes.
-	if err := f.setRequiredCI(reporter, "demo", true, true); err != nil || f.repoMeta("demo").RequireCI {
+	if err := f.setRequiredCI(reporter, "demo", true, nil, true); err != nil || f.repoMeta("demo").RequireCI {
 		t.Fatalf("CI rule dry run: %v", err)
 	}
-	if err := f.setRequiredCI(principal{Owner: true, Agent: true, Via: "sol-action"}, "demo", true, false); errCode(err) != "forbidden" {
+	if err := f.setRequiredCI(principal{Owner: true, Agent: true, Via: "sol-action"}, "demo", true, nil, false); errCode(err) != "forbidden" {
 		t.Fatalf("agent changed CI rule: %v", err)
 	}
-	if err := f.setRequiredCI(reporter, "demo", true, false); err != nil {
+	if err := f.setRequiredCI(reporter, "demo", true, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	s.mustFail(own, wc, "branch is protected", "push", "origin", "HEAD:refs/heads/main")
@@ -354,6 +354,17 @@ func TestAcceptance(t *testing.T) {
 	checkPage("failure")
 	mergeBlocked()
 	run("passed", topic, "success")
+	checkPage("success")
+	requireCompile := true
+	if err := f.setRequiredCI(reporter, "demo", true, &requireCompile, false); err != nil {
+		t.Fatal(err)
+	}
+	checkPage("compile required")
+	mergeBlocked()
+	requireCompile = false
+	if err := f.setRequiredCI(reporter, "demo", true, &requireCompile, false); err != nil {
+		t.Fatal(err)
+	}
 	checkPage("success")
 	if err := f.ciEnqueue(ctx, reporter, "demo", "cancel", topic, false); err != nil {
 		t.Fatal(err)
