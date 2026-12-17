@@ -250,13 +250,19 @@ func ciDigest(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+type ciRequirements struct {
+	RequireCompile *bool `json:"require_compile"`
+	RequireTests   *bool `json:"require_tests"`
+}
+
 // setRequiredCI is explicit, owner-only and never enabled by import or runner enrollment.
-func (f *Forge) setRequiredCI(p principal, repo string, enable bool, compile *bool, dry bool) error {
+func (f *Forge) setRequiredCI(p principal, repo string, enable bool, policy ciRequirements, dry bool) error {
 	if _, err := f.ciOwner(p, repo); err != nil {
 		return err
 	}
-	if !enable && compile != nil && *compile {
-		return fail("bad_request", "compilation requires enabled CI")
+	compile, tests := policy.RequireCompile, policy.RequireTests
+	if !enable && (compile != nil && *compile || tests != nil && *tests) {
+		return fail("bad_request", "build requirements need enabled CI")
 	}
 	if dry {
 		if enable && len(f.repoMeta(repo).Protected) == 0 {
@@ -272,6 +278,9 @@ func (f *Forge) setRequiredCI(p principal, repo string, enable bool, compile *bo
 			return fail("conflict", "protect a branch before requiring CI")
 		}
 		m.RequireCI = enable
+		if tests != nil {
+			m.RequireTests = *tests
+		}
 		if compile != nil {
 			m.RequireCompile = *compile
 		}
@@ -282,7 +291,9 @@ func (f *Forge) setRequiredCI(p principal, repo string, enable bool, compile *bo
 	event := "off"
 	if enable {
 		event = "on"
-		if f.repoMeta(repo).RequireCompile {
+		if m := f.repoMeta(repo); m.RequireTests {
+			event = "on go-test"
+		} else if m.RequireCompile {
 			event = "on go-compile"
 		}
 	}
@@ -325,7 +336,11 @@ func headCheckStatus(st *state, repo, head string, now time.Time) string {
 	if latest.Workflow == "" {
 		return "unavailable"
 	}
-	if st.meta(repo).RequireCompile && latest.Spec.Version != 2 {
+	policy := st.meta(repo)
+	if policy.RequireTests && latest.Spec.Version != 3 {
+		return "tests required"
+	}
+	if policy.RequireCompile && latest.Spec.Version != 2 && latest.Spec.Version != 3 {
 		return "compile required"
 	}
 	switch latest.Status {

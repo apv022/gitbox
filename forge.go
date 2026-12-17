@@ -123,6 +123,7 @@ type RepoMeta struct {
 	Members        map[string]Role `json:"members,omitempty"`
 	Protected      []Protection    `json:"protected,omitempty"`
 	Approvals      int             `json:"approvals"`
+	RequireTests   bool            `json:"require_tests,omitempty"`
 	RequireCompile bool            `json:"require_compile,omitempty"`
 	RequireCI      bool            `json:"require_ci,omitempty"`
 	Forks          bool            `json:"forks,omitempty"`

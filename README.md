@@ -54,9 +54,10 @@ and the reviewed head must have a successful latest run for its exact commit
 from the still-enrolled runner. Manual check metadata cannot satisfy the rule.
 The owner can pass `"require_compile": true` alongside `"enabled": true`
 to `git.ci.require` to block a downgrade to a version 1 hash-only recipe.
-Omitting `require_compile` preserves the previous setting (initially false).
-This policy trusts the enrolled worker to report the compiler result.
-It covers only `package.go` and does not establish that a whole project builds.
+To require the version 3 test instead, pass `"require_tests": true` with
+`"enabled": true`. A successful version 2 compile alone cannot clear that
+gate. Both flags default to false and keep their previous values when omitted.
+The policy trusts the enrolled worker to report results.
 Do not enable this on a live repo before an isolated runner and private
 transport are available; otherwise protected merges stay blocked.
 
@@ -90,6 +91,46 @@ Its 30-second timeout bounds the Docker client only. Use the rehearsal on
 synthetic input only until a worker supervisor enforces aggregate cgroup
 limits, cancellation and cleanup on worker death. There is no live runner
 service. Ordinary tests omit this rehearsal unless the image ID is set.
+
+### Disposable multi-file test rehearsal
+
+Use only the synthetic fixture on a disposable Linux worker with rootless
+Docker, built-in seccomp, GNU tar and a trusted native Go toolchain.
+
+```sh
+set -eu
+image=$(sh cmd/gitbox-test-worker/image.sh)
+test -n "$image"
+GITBOX_TEST_PROJECT="$image" go test -race -count=1 -v -run '^TestMirrorAndMetadataImport$/^IsolatedProject$' .
+```
+
+Version 3 takes one `go-test` step with `path` set to `.`. Its lowercase
+`sha256` covers a compact JSON array of standard padded base64 strings
+for `package.go`, `helper.go`, and `package_test.go`, in that order, with no
+trailing newline. Each file must be regular and nonempty. The complete
+encoded payload is limited to 64 KiB. Enqueue and the read-only clone
+validate the same files at the claimed commit. Only that payload and its
+digest enter the worker, which checks the digest again.
+
+The scratch image contains the trusted worker, Go compiler, linker and
+standard library archives for testing, regexp, strings and their dependencies.
+The worker builds a single package named demo and links a fixed harness for
+`TestAnswer`. It does not discover other tests or process module files.
+The controller runs only in the opt-in test. It verifies that cancellation,
+timeout and a failed assertion each block merge, then checks the reviewed
+fix and the pinned raw file.
+
+Each job runs as UID 65534 without external networking, host mounts or Linux
+capabilities. The root is read-only. A 16 MiB non-executable tmpfs holds
+source and archives. A separate 8 MiB tmpfs allows execution of the linked
+test binary. The worker discards child output, signals test start and exits
+after eight seconds at most under normal scheduling. The cancellation test
+records the owner action and signals the running container. Each run checks
+container removal and starts without the previous workspace marker.
+
+This rehearsal uses process limits. Aggregate cgroup limits, recovery from
+daemon failure, live cancellation delivery and a private runner service are
+still needed before considering untrusted input or production.
 
 ## Rehearse a metadata migration
 

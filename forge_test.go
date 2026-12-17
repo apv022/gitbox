@@ -298,13 +298,13 @@ func TestAcceptance(t *testing.T) {
 		t.Fatalf("review: %d\n%s", code, body)
 	}
 	// An owner opt-in must reject manual check metadata and direct pushes.
-	if err := f.setRequiredCI(reporter, "demo", true, nil, true); err != nil || f.repoMeta("demo").RequireCI {
+	if err := f.setRequiredCI(reporter, "demo", true, ciRequirements{}, true); err != nil || f.repoMeta("demo").RequireCI {
 		t.Fatalf("CI rule dry run: %v", err)
 	}
-	if err := f.setRequiredCI(principal{Owner: true, Agent: true, Via: "sol-action"}, "demo", true, nil, false); errCode(err) != "forbidden" {
+	if err := f.setRequiredCI(principal{Owner: true, Agent: true, Via: "sol-action"}, "demo", true, ciRequirements{}, false); errCode(err) != "forbidden" {
 		t.Fatalf("agent changed CI rule: %v", err)
 	}
-	if err := f.setRequiredCI(reporter, "demo", true, nil, false); err != nil {
+	if err := f.setRequiredCI(reporter, "demo", true, ciRequirements{}, false); err != nil {
 		t.Fatal(err)
 	}
 	s.mustFail(own, wc, "branch is protected", "push", "origin", "HEAD:refs/heads/main")
@@ -356,13 +356,13 @@ func TestAcceptance(t *testing.T) {
 	run("passed", topic, "success")
 	checkPage("success")
 	requireCompile := true
-	if err := f.setRequiredCI(reporter, "demo", true, &requireCompile, false); err != nil {
+	if err := f.setRequiredCI(reporter, "demo", true, ciRequirements{RequireCompile: &requireCompile}, false); err != nil {
 		t.Fatal(err)
 	}
 	checkPage("compile required")
 	mergeBlocked()
 	requireCompile = false
-	if err := f.setRequiredCI(reporter, "demo", true, &requireCompile, false); err != nil {
+	if err := f.setRequiredCI(reporter, "demo", true, ciRequirements{RequireCompile: &requireCompile}, false); err != nil {
 		t.Fatal(err)
 	}
 	checkPage("success")
@@ -815,7 +815,7 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 	if _, err := f.backup(ctx, &after); err != nil {
 		t.Fatal(err)
 	}
-	copy, ver, err := restore(ctx, &after, filepath.Join(t.TempDir(), "after"))
+	copy, ver, err := restore(ctx, bytes.NewReader(after.Bytes()), filepath.Join(t.TempDir(), "after"))
 	if err != nil || ver == nil || !ver.OK() || !maps.Equal(refsOf(t, copy, "imp"), sourceRefs) {
 		t.Fatalf("post-import restore: %v", err)
 	}
@@ -838,7 +838,19 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 		t.Fatalf("wrong restored asset: %q", body)
 	}
 	if image := os.Getenv("GITBOX_TEST_COMPILER"); image != "" {
-		t.Run("IsolatedBuild", func(t *testing.T) { rehearseBuild(t, restored, auth, image, base) })
+		t.Run("IsolatedBuild", func(t *testing.T) { rehearseBuild(t, restored, auth, image, base, false) })
+	}
+	if image := os.Getenv("GITBOX_TEST_PROJECT"); image != "" {
+		t.Run("IsolatedProject", func(t *testing.T) {
+			fork, v, err := restore(ctx, &after, filepath.Join(t.TempDir(), "project"))
+			if err != nil || v == nil || !v.OK() || !maps.Equal(refsOf(t, fork, "imp"), sourceRefs) {
+				t.Fatalf("project restore: %v", err)
+			}
+			instance := newSite(t, fork)
+			admin := instance.browser()
+			admin.login(ownerCred(t, fork))
+			rehearseBuild(t, instance, admin, image, base, true)
+		})
 	}
 	if got, err := allRefs(ctx, src); err != nil || !maps.Equal(got, sourceRefs) {
 		t.Fatalf("source refs changed: %v %v", got, err)
