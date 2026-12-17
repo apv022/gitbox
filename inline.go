@@ -12,14 +12,15 @@ import (
 
 // LineComment is immutable context, never a review verdict or approval.
 type LineComment struct {
-	BaseSHA string    `json:"base_sha"`
-	HeadSHA string    `json:"head_sha"`
-	Path    string    `json:"path"`
-	Side    string    `json:"side"`
-	Line    int       `json:"line"`
-	Body    string    `json:"body"`
-	Author  string    `json:"author"`
-	Created time.Time `json:"created"`
+	BaseSHA string      `json:"base_sha"`
+	HeadSHA string      `json:"head_sha"`
+	Path    string      `json:"path"`
+	Side    string      `json:"side"`
+	Line    int         `json:"line"`
+	Body    string      `json:"body"`
+	Author  string      `json:"author"`
+	Created time.Time   `json:"created"`
+	Replies []LineReply `json:"replies,omitempty"`
 }
 
 var lineHunk = regexp.MustCompile(`^@@ -([0-9]+)(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@(?: .*)?$`)
@@ -117,6 +118,7 @@ func (f *Forge) lineComment(ctx context.Context, p principal, repo string, n int
 	if !current() {
 		return fail("conflict", "the pull request changed; reload the diff")
 	}
+	c.Replies = nil
 	c.Author = p.name()
 	c.Created = f.now().UTC()
 	err = f.update(func(st *state) error {
@@ -136,6 +138,71 @@ func (f *Forge) lineComment(ctx context.Context, p principal, repo string, n int
 	})
 	if err == nil {
 		f.audit(p, "pull.line-comment", repo, fmt.Sprintf("#%d at %.10s", n, c.HeadSHA))
+	}
+	return err
+}
+
+// A reply inherits its thread's immutable diff; it does not inherit merge
+// authority or create a new anchor on the current head. IDs are 1-based
+// positions in the append-only root comment list, scoped to this pull request.
+type LineReply struct {
+	Body    string    `json:"body"`
+	Author  string    `json:"author"`
+	Created time.Time `json:"created"`
+}
+
+func (f *Forge) replyLineComment(p principal, repo string, n, thread int, body string, dry bool) error {
+	if _, _, err := f.need(p, repo, RoleRead); err != nil {
+		return err
+	}
+	if err := needUser(p); err != nil {
+		return err
+	}
+	if p.Agent {
+		return fail("forbidden", "an owner or signed-in reader must write the reply")
+	}
+	if thread < 1 || len(body) > 4096 || strings.TrimSpace(body) == "" || !utf8.ValidString(body) {
+		return fail("bad_request", "provide a line thread and a reply up to 4 KiB")
+	}
+	validate := func(i *Issue) error {
+		if i == nil || i.Pull == nil || thread > len(i.Pull.LineComments) {
+			return fail("not_found", "no such line thread")
+		}
+		if !i.Open || i.Pull.Merged {
+			return fail("conflict", "the pull request is closed")
+		}
+		if len(i.Pull.LineComments[thread-1].Replies) >= 32 {
+			return fail("too_large", "the line thread reply limit was reached")
+		}
+		count := 0
+		for _, c := range i.Pull.LineComments {
+			count += len(c.Replies)
+		}
+		if count >= 1000 {
+			return fail("too_large", "the pull request reply limit was reached")
+		}
+		return nil
+	}
+	if dry {
+		i, _ := f.issue(repo, n)
+		return validate(&i)
+	}
+	err := f.update(func(st *state) error {
+		if st.role(p, repo) < RoleRead {
+			return notFound
+		}
+		i := findIssue(st, repo, n)
+		if err := validate(i); err != nil {
+			return err
+		}
+		c := &i.Pull.LineComments[thread-1]
+		now := f.now().UTC()
+		c.Replies = append(c.Replies, LineReply{Body: body, Author: p.name(), Created: now})
+		i.Updated = now
+		return nil
+	})
+	if err == nil {
+		f.audit(p, "pull.line-reply", repo, fmt.Sprintf("#%d thread %d", n, thread))
 	}
 	return err
 }

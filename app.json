@@ -724,6 +724,34 @@
    "effect": "write"
   },
   {
+   "name": "git.pull.line-reply",
+   "description": "Reply to a line comment thread on an open pull request",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "number",
+     "thread",
+     "body"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "thread": {
+      "type": "integer"
+     },
+     "body": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
    "name": "git.pull.merge",
    "description": "Merge an approved pull request",
    "input": {

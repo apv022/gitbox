@@ -293,10 +293,15 @@ git push origin main</pre>{{end}}
 {{with .Commits}}<h2>Commits</h2><ol class="list commits">{{range .}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}</span></li>{{end}}</ol>{{end}}
 {{with .Diff}}<h2>Changes</h2>{{template "diff" .}}{{end}}
 <h2>Line comments</h2>
-<ul class="list">{{range .Issue.Pull.LineComments}}<li><strong>{{.Path}}:{{.Line}} ({{.Side}})</strong>
+<ul class="list">{{range .LineThreads}}<li id="line-thread-{{.ID}}"><strong>{{.Path}}:{{.Line}} ({{.Side}})</strong>
 {{if and (eq .HeadSHA $.Issue.Pull.HeadSHA) (eq .BaseSHA $.ReviewBase)}}<span class="badge">current diff</span>{{else}}<span class="badge">earlier diff</span>{{end}}
 <div>{{.Author}} · {{date .Created}} · <span class="mono">{{short .HeadSHA}}</span></div>
-<div class="markdown">{{markdown .Body}}</div></li>{{else}}<li>No line comments yet.</li>{{end}}</ul>
+<div class="markdown">{{markdown .Body}}</div>
+{{with .Replies}}<ol class="list">{{range .}}<li><div>{{.Author}} · {{date .Created}}</div><div class="markdown">{{markdown .Body}}</div></li>{{end}}</ol>{{end}}
+{{if and $.Signed $.Issue.Open}}<form method="post" action="/{{$.Repo.Name}}/pulls/{{$.Issue.Number}}/line-reply" class="stack">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="thread" value="{{.ID}}">
+<label for="line-reply-{{.ID}}">Reply to this line comment</label><textarea id="line-reply-{{.ID}}" name="body" rows="2" required maxlength="4096"></textarea>
+<button>Reply</button></form>{{end}}</li>{{else}}<li>No line comments yet.</li>{{end}}</ul>
 {{if and .Signed .Issue.Open .ReviewBase .Diff (not .Cut)}}
 <details><summary>Comment on a changed line</summary><form method="post" action="/{{.Repo.Name}}/pulls/{{.Issue.Number}}/line-comment" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="base" value="{{.ReviewBase}}"><input type="hidden" name="head" value="{{.Issue.Pull.HeadSHA}}">

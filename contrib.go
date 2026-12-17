@@ -58,6 +58,9 @@ func cloneIssue(i *Issue) Issue {
 		pc.Reviews = slices.Clone(i.Pull.Reviews)
 		pc.HistoricalReviews = slices.Clone(i.Pull.HistoricalReviews)
 		pc.LineComments = slices.Clone(i.Pull.LineComments)
+		for k := range pc.LineComments {
+			pc.LineComments[k].Replies = slices.Clone(pc.LineComments[k].Replies)
+		}
 		c.Pull = &pc
 	}
 	return c

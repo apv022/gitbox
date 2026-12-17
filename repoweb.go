@@ -290,6 +290,13 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 			}
 			line, _ := strconv.Atoi(q.form("line"))
 			err = f.lineComment(q.ctx(), q.p, rv.Name, n, LineComment{BaseSHA: q.form("base"), HeadSHA: q.form("head"), Path: q.form("path"), Side: q.form("side"), Line: line, Body: q.r.PostFormValue("body")}, false)
+		case "line-reply":
+			if !pulls {
+				q.fail(notFound)
+				return
+			}
+			thread, _ := strconv.Atoi(q.form("thread"))
+			err = f.replyLineComment(q.p, rv.Name, n, thread, q.r.PostFormValue("body"), false)
 		case "review":
 			err = f.review(q.ctx(), q.p, rv.Name, n, q.form("verdict"), q.r.PostFormValue("body"), false)
 		case "merge":
@@ -313,6 +320,15 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 	if i.Pull != nil {
 		i, _ = f.refreshPull(q.ctx(), rv.Name, n)
 		data["Issue"] = i
+		threads := make([]struct {
+			ID int
+			LineComment
+		}, len(i.Pull.LineComments))
+		for k, c := range i.Pull.LineComments {
+			threads[k].ID = k + 1
+			threads[k].LineComment = c
+		}
+		data["LineThreads"] = threads
 		ms := f.checkMerge(q.ctx(), rv.Name, i)
 		data["Merge"] = ms
 		data["ReviewBase"] = ms.BaseSHA
