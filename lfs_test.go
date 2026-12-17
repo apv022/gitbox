@@ -164,7 +164,7 @@ func TestLFSScopedImmutableObject(t *testing.T) {
 	}
 	next := []byte("would exceed test quota")
 	nextOID := fmt.Sprintf("%x", sha256.Sum256(next))
-	nextTicket := s.f.lfsTicket("private", "upload", lfsObject{OID: nextOID, Size: int64(len(next))}, strings.SplitN(read, ":", 2)[0])
+	nextTicket := s.f.lfsTicket("private", "upload", lfsObject{OID: nextOID, Size: int64(len(next))}, strings.SplitN(read, ":", 2)[0], "")
 	if status, _, _ := do("PUT", path+nextOID, cred{}, next, nextTicket); status != 507 {
 		t.Fatalf("sparse quota fixture: %d", status)
 	}
@@ -178,5 +178,89 @@ func TestLFSScopedImmutableObject(t *testing.T) {
 	}
 	if status, _, _ := do("GET", path+oid, cred{}, nil, read); status != 404 {
 		t.Fatalf("revoked ticket: %d", status)
+	}
+}
+
+func TestLFSAnonymousRequiresPublishedPointer(t *testing.T) {
+	if _, err := exec.LookPath("git-lfs"); err != nil {
+		t.Skip("Git LFS client is not installed")
+	}
+	s := newSite(t, nil)
+	own := ownerCred(t, s.f)
+	if err := s.f.createRepo(context.Background(), owner(), "files", "", true, false); err != nil {
+		t.Fatal(err)
+	}
+	source := s.clone(own, "files")
+	s.must(own, source, "lfs", "install", "--local")
+	s.must(own, source, "lfs", "track", "*.bin")
+	s.must(own, source, "add", ".gitattributes")
+	payload := "private staging sentinel\x00"
+	oid := fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))
+	commitFile(t, s, source, "thing.bin", payload, "stage only")
+	s.must(own, source, "lfs", "push", "--all", "origin")
+	call := func(verb, path, input, ticket string) (int, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(verb, s.url+"/files.git/info/lfs/objects/"+path, strings.NewReader(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", lfsMedia)
+		req.Header.Set(lfsTicketHeader, ticket)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, body
+	}
+	batch := func(queryOID, ref string) lfsResult {
+		t.Helper()
+		request := fmt.Sprintf(`{"operation":"download","ref":{"name":%q},"objects":[{"oid":%q,"size":%d}]}`, ref, queryOID, len(payload))
+		status, b := call("POST", "batch", request, "")
+		var response struct{ Objects []lfsResult }
+		if err := json.Unmarshal(b, &response); status != 200 || err != nil || len(response.Objects) != 1 {
+			t.Fatalf("batch: %d %s (%v)", status, b, err)
+		}
+		return response.Objects[0]
+	}
+	orphan := batch(oid, "refs/heads/main")
+	missing := batch(strings.Repeat("1", 64), "refs/heads/main")
+	if orphan.Error == nil || missing.Error == nil || *orphan.Error != *missing.Error || orphan.Error.Code != 404 || orphan.Actions != nil {
+		t.Fatalf("orphan disclosed: %+v missing=%+v", orphan, missing)
+	}
+	s.must(own, source, "push", "origin", "HEAD:main")
+	published := batch(oid, "refs/heads/main")
+	a := published.Actions["download"]
+	if a.Href == "" {
+		t.Fatalf("published object unavailable: %+v", published.Error)
+	}
+	ticket := a.Header[lfsTicketHeader]
+	if status, b := call("GET", oid, "", ticket); status != 200 || string(b) != payload {
+		t.Fatalf("published transfer: %d %q", status, b)
+	}
+	if got := batch(oid, "refs/pull/1/head"); got.Error == nil || got.Error.Code != 404 {
+		t.Fatalf("unsupported ref granted: %+v", got)
+	}
+	if err := s.f.setRepo(context.Background(), owner(), "files", repoSettings{Public: new(false)}, false); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := call("GET", oid, "", ticket); status != 404 {
+		t.Fatalf("old ticket after making repo private: %d", status)
+	}
+	if err := s.f.setRepo(context.Background(), owner(), "files", repoSettings{Public: new(true)}, false); err != nil {
+		t.Fatal(err)
+	}
+	s.must(own, source, "rm", "thing.bin")
+	commitFile(t, s, source, "oid.txt", "oid sha256:"+oid+"\n", "remove canonical pointer")
+	s.must(own, source, "push", "origin", "HEAD:main")
+	if status, _ := call("GET", oid, "", ticket); status != 404 {
+		t.Fatalf("stale ticket after ref change: %d", status)
+	}
+	if got := batch(oid, "refs/heads/main"); got.Error == nil || got.Error.Code != 404 {
+		t.Fatalf("plain text masqueraded as pointer: %+v", got)
 	}
 }

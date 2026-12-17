@@ -25,13 +25,14 @@ The app ID stays `git`, so an upgrade keeps the actions and the stored repositor
 Set the forge's public URL to its HTTPS origin and use a current Git LFS client.
 After `git lfs install`, track large files and push or pull normally using the same
 repo-scoped username/token as Git. Private files need read access, and uploads need
-write access; an explicitly public repo's LFS objects are public to readers who know
-their digest. Don't upload confidential objects to a public repo, even before pushing the pointer.
+write access. Readers without a repository grant can fetch only objects with a canonical
+LFS pointer in the current tree of a published branch or tag (the default branch if no
+ref is supplied). The gate runs again at transfer time; a staged upload alone grants no access.
 
 Basic transfers verify the object byte count and SHA-256 before storing immutable bytes.
 Limits: 32 MiB per object, 512 MiB and 4,096 objects per repository, 100 objects per
-batch. Backup and restore include stored objects. LFS file locking, ref reachability
-checks, automatic garbage collection, and GitHub LFS import are not supported yet.
+batch. Backup and restore include stored objects. Anonymous historical objects outside a current published ref, LFS file locking, automatic
+garbage collection, and GitHub LFS import are not supported yet.
 This endpoint is separate from Sol's custom Git transport and the public raw-file route.
 
 ## CI protocol rehearsal

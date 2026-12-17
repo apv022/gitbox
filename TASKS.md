@@ -20,7 +20,8 @@ operations steps; this file keeps status and open work.
   public repositories only, agents never push. Smart HTTP for ordinary Git clients
   (`githttp.go`) with Basic user:token or a session. Pushes go through a pre-receive policy
   hook plus `receive.fsckObjects`, `denyNonFastForwards`, `denyDeletes`.
-- **Git LFS.** Basic HTTPS batch/read/write, scoped transfer tickets, digest-verified immutable storage, and real Git LFS private/public and restored transfer tests. No new runtime dependency.
+- **Git LFS.** Basic HTTPS batch/read/write, scoped transfer tickets, digest-verified immutable storage, and real Git LFS private/public and restored transfer tests. Public fallback
+  verifies a canonical pointer in a current published ref at batch and transfer time. No new runtime dependency.
 - **Forge.** Private by default; visibility apart from owner/admin, writer, reader; invites,
   scoped and expiring tokens, sessions with CSRF, account disable, Sol person links, activity
   log. Browse, search, archives and Git use one permission check, and private and missing
