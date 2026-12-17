@@ -255,6 +255,11 @@ func (f *Forge) route(q *rq) {
 
 func (f *Forge) special(q *rq, rest string) {
 	switch rest {
+	case "mark.svg":
+		b, _ := uiFS.ReadFile("ui/mark.svg")
+		q.w.Header().Set("Content-Type", "image/svg+xml")
+		q.w.Header().Set("Cache-Control", "max-age=3600")
+		q.w.Write(b)
 	case "style.css":
 		b, _ := uiFS.ReadFile("ui/style.css")
 		q.w.Header().Set("Content-Type", "text/css; charset=utf-8")

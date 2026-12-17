@@ -1,6 +1,6 @@
 {
  "id": "git",
- "name": "Ritbox",
+ "name": "Gitbox",
  "version": "0.2.0",
  "exec": "ritbox",
  "ui": "/",

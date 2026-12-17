@@ -1,4 +1,4 @@
-/* Ritbox: plain, readable, no scripts. Colours follow the system light or dark setting. */
+/* Gitbox: plain, readable, no scripts. Colours follow the system light or dark setting. */
 :root { color-scheme: light dark; --fg: #1b1f24; --muted: #57606a; --bg: #ffffff; --panel: #f6f8fa; --line: #d0d7de; --link: #0a58ca; --add: #dafbe1; --del: #ffebe9; --hunk: #ddf4ff; --bad: #b42318; --focus: #ff8c00; }
 @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --bg: #0d1117; --panel: #161b22; --line: #30363d; --link: #6cb6ff; --add: #12361f; --del: #4a1d1d; --hunk: #102a43; --bad: #ff8b80; } }
 * { box-sizing: border-box; }
@@ -52,3 +52,46 @@ label.check { display: flex; gap: .5rem; align-items: baseline; }
 .error { color: var(--bad); font-weight: 600; }
 .clone label { display: inline-block; min-width: 9rem; }
 details { margin: 1rem 0; }
+
+/* Gitbox shell: broad workspace, quiet surfaces, shared controls. */
+:root { --workspace: 94rem; --gutter: clamp(1rem, 3vw, 2.75rem); --canvas: #f6f8fb; --accent-panel: #e7effc; }
+@media (prefers-color-scheme: dark) { :root { --canvas: #0d1117; --accent-panel: #182b45; } }
+body { background: var(--canvas); }
+.top, .top .repohead { background: var(--bg); }
+main, .top > nav { max-width: var(--workspace); padding-inline: var(--gutter); }
+main { padding-block: clamp(1.25rem, 3vw, 2.5rem); overflow-wrap: anywhere; }
+.top > nav { min-height: 4.25rem; gap: .75rem 1.35rem; }
+.brand { display: inline-flex; align-items: center; gap: .65rem; font-size: 1.05rem; letter-spacing: -.025em; }
+.top > nav > ul { gap: .25rem .85rem; }
+.top nav a:not(.brand), button.link { font-size: .875rem; }
+.top > nav > ul a { display: inline-block; padding-block: .5rem; text-decoration: none; }
+.top .repohead { padding-inline: max(var(--gutter), calc((100% - var(--workspace)) / 2 + var(--gutter))); }
+.repohead .crumb { margin: .35rem 0 .65rem; font-size: 1.15rem; }
+.top .tabs { flex-wrap: nowrap; gap: .2rem; overflow-x: auto; padding: .15rem .25rem .5rem; scrollbar-width: thin; }
+.tabs a { display: block; white-space: nowrap; text-decoration: none; color: var(--fg); padding: .4rem .65rem; border-radius: .5rem; }
+.tabs a:hover, .tabs a:focus-visible { background: var(--accent-panel); }
+h1 { font-size: clamp(1.65rem, 3vw, 2.35rem); line-height: 1.15; letter-spacing: -.035em; }
+.page-intro { margin-bottom: 1.5rem; }
+.page-intro h1 { margin: .3rem 0; }
+.page-intro p { margin: 0; }
+.eyebrow { color: var(--muted); font-size: .72rem; letter-spacing: .12em; font-weight: 700; text-transform: uppercase; }
+.badge { background: var(--panel); padding: .05rem .55rem; margin-inline: .15rem; vertical-align: middle; }
+.list { line-height: 1.6; }
+.repo-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 19rem),1fr)); align-items: stretch; gap: .85rem; }
+.repo-grid li, .clone { background: var(--bg); padding: 1rem; border-radius: .8rem; margin: 0; }
+.repo-grid li { border-top: 2px solid var(--line); }
+.repo-grid li:hover, .repo-grid li:focus-within { border-color: var(--link); }
+.repo-grid li p { margin: .45rem 0 0; }
+table { background: var(--bg); }
+th, td { border-inline: 0; padding: .55rem .75rem; }
+tbody tr:hover { background: var(--panel); }
+pre { border-radius: .75rem; }
+input, select, textarea, button { max-width: 100%; padding: .48rem .65rem; border-radius: .6rem; }
+form.stack { gap: .55rem; }
+@media (max-width: 44rem) {
+  .top > nav { padding-block: .65rem; }
+  .top > nav > ul { margin-left: auto; flex: 1 1 auto; justify-content: end; }
+  .top > nav > .search { width: 100%; order: 3; }
+  form.search input { width: 100%; min-width: 0; }
+  th, td { padding: .45rem .35rem; }
+}

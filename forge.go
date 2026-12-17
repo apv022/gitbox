@@ -277,7 +277,7 @@ func openForge(root string) (*Forge, error) {
 		f.cfg.MaxAsset = 512 << 20
 	}
 	if f.cfg.SiteName == "" {
-		f.cfg.SiteName = "Ritbox"
+		f.cfg.SiteName = "Gitbox"
 	}
 	st := &state{}
 	if b, err := os.ReadFile(f.statePath()); err == nil {

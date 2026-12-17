@@ -97,3 +97,5 @@ it to https://apv022.github.io/ritbox/. Open: the owner turns on Settings > Page
 GitHub Actions (a repo setting), then re-runs the Pages workflow. If the default branch is
 renamed to `main`, change the branch in `pages.yml` and the `branch` param in
 `site/muhssg.yaml`. Retake the screenshots when the pages change.
+
+- [ ] Carry the Gitbox app’s Seal of Jupiter and wordmark over to the project site when the Pages deployment is approved. Refresh site screenshots then.

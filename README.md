@@ -1,14 +1,18 @@
-# Ritbox
+# Gitbox
+
+<img src="ui/mark.svg" width="40" height="40" alt="Seal of Jupiter">
+
+The app mark is based on the [Seal of Jupiter in Agrippa’s 1533 edition](https://commons.wikimedia.org/wiki/File:Agrippa-JupiterSeal.png).
 
 A Git forge for a Sol node: repositories, a web browser for them, issues, pull requests with
 review and merge, protected branches and signed release downloads. System Git keeps charge of
-refs, objects, packs, clone, fetch and push; Ritbox picks the repository, checks who is asking
+refs, objects, packs, clone, fetch and push; Gitbox picks the repository, checks who is asking
 and applies the policy. Go standard library and the public Sol SDK only: no database, no
 JavaScript, no separate web server.
 
 There are two ways in, and they share one set of repositories and permissions:
 
-- **Sol (private).** Installed as the Sol app `git`, Ritbox serves its web pages in the Sol app
+- **Sol (private).** Installed as the Sol app `git`, Gitbox serves its web pages in the Sol app
   UI and answers the `git.*` actions. The owner's devices are the owner.
 - **HTTPS (optional).** `http_addr` turns on a listener for ordinary browsers and Git clients,
   for a reverse proxy on your own domain or for your Solnet. Sol headers mean nothing there;
@@ -18,7 +22,7 @@ The app ID stays `git`, so an upgrade keeps the actions and the stored repositor
 
 ## Screenshots
 
-The website is [apv022.github.io/ritbox](https://apv022.github.io/ritbox/), built from
+The website is [apv022.github.io/gitbox](https://apv022.github.io/gitbox/), built from
 [`site/`](site/) with [muhssg](https://github.com/apv022/muhssg). These pages show a sample
 repository, `lantern`, made for the screenshots; they follow your light or dark setting.
 
@@ -68,7 +72,7 @@ request merges with a merge commit, or fast-forwards when the base has not moved
 computed with `git merge-tree`, and the branch moves only if it is still where the review saw
 it.
 
-**CI boundary.** Ritbox never runs builds or user-supplied hooks; its only hook is its own
+**CI boundary.** Gitbox never runs builds or user-supplied hooks; its only hook is its own
 policy check. A CI runner on another machine clones with a read-only token limited to the
 repositories it builds. Reporting results back to pull requests is not built yet.
 
@@ -87,7 +91,7 @@ sol open git                             # the web pages, as the owner
 
 Data lives in `$SOL_APP_DATA` (`repos/`, `forge/`, `releases/`, `hooks/`). Every write action
 takes `--dry-run`. `ritbox help` lists the host commands; `ritbox admin -data DIR ...` changes a
-data folder directly (a running Ritbox picks the change up).
+data folder directly (a running Gitbox picks the change up).
 
 ### Private anchor: your own devices over Solnet
 
@@ -111,11 +115,11 @@ from a shell on a real node: see TASKS.md.
 ### Optional HTTPS front door on your domain
 
 Put the listener behind a TLS reverse proxy for a name such as `git.example.com`, or give
-Ritbox a certificate itself:
+Gitbox a certificate itself:
 
 ```sh
 ritbox admin -data "$SOL_APP_DATA" config -http 127.0.0.1:8080 -url https://git.example.com
-# or terminate TLS in Ritbox:
+# or terminate TLS in Gitbox:
 ritbox admin -data "$SOL_APP_DATA" config -http :443 -url https://git.example.com -tls-cert cert.pem -tls-key key.pem
 ```
 

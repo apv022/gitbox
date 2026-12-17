@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · {{.Site}}</title>
+<link rel="icon" type="image/svg+xml" href="/-/mark.svg">
 <link rel="stylesheet" href="/-/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
 <nav aria-label="Site">
-<a class="brand" href="/">{{.Site}}</a>
+<a class="brand" href="/"><img src="/-/mark.svg" width="31" height="31" alt=""><span>{{.Site}}</span></a>
 <form class="search" role="search" aria-label="Repositories" method="get" action="/"><label for="site-q" class="visually-hidden">Search repositories</label><input id="site-q" name="q" type="search" placeholder="Search repositories"></form>
 <ul>
 {{if .IsOwner}}<li><a href="/-/new">New repository</a></li><li><a href="/-/admin">Admin</a></li>{{end}}
@@ -52,11 +53,11 @@
 {{template "foot" .}}{{end}}
 
 {{define "home"}}{{template "head" .}}
-<h1>Repositories</h1>
+<div class="page-intro"><span class="eyebrow">Workspace</span><h1>Repositories</h1><p class="note">Browse code, track issues, and review changes.</p></div>
 {{if .Query}}<p>Results for “{{.Query}}”. <a href="/">Show all</a></p>{{end}}
 {{if .Repos}}
-<ul class="list">
-{{range .Repos}}<li><a href="/{{.Name}}"><strong>{{.Name}}</strong></a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}} <span class="note">{{role .Role}}</span>{{with .Description}}<br><span class="note">{{.}}</span>{{end}}</li>
+<ul class="list repo-grid">
+{{range .Repos}}<li><a href="/{{.Name}}"><strong>{{.Name}}</strong></a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}} <span class="note">{{role .Role}}</span>{{with .Description}}<p class="note">{{.}}</p>{{end}}</li>
 {{end}}</ul>
 {{else}}<p>No repositories to show.{{if not .Signed}} Sign in to see private repositories you were invited to.{{end}}</p>{{end}}
 {{template "foot" .}}{{end}}
