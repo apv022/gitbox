@@ -96,6 +96,9 @@ func rehearseBuild(t *testing.T, s *site, admin *browser, image, base string) {
 			return j
 		}
 		job := post("claim", "")
+		if code, page := author.get(pull); code != 200 || !strings.Contains(page, "<strong>Required CI</strong> · running</p>") {
+			t.Fatal("missing active check on pull request")
+		}
 		checkout := t.TempDir()
 		s.must(reader, checkout, "clone", "--bare", s.url+"/imp.git", ".")
 		spec, digest, err := loadCIWorkflow(ctx, checkout, job.Commit)

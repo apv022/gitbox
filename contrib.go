@@ -356,6 +356,7 @@ func (f *Forge) review(ctx context.Context, p principal, repo string, n int, ver
 
 // mergeState says whether a pull request can merge now and why not.
 type mergeState struct {
+	RequiredCI        string
 	Approvals, Needed int
 	Blocked           string
 	Conflicts         []string
@@ -410,10 +411,13 @@ func (f *Forge) checkMerge(ctx context.Context, repo string, i Issue) mergeState
 	case ms.Approvals < ms.Needed:
 		ms.Blocked = fmt.Sprintf("needs %d approving review(s) from writers on the latest commit", ms.Needed)
 	}
-	if ms.Blocked == "" {
+	if i.Open && !i.Pull.Merged {
 		f.view(func(st *state) {
-			if ciRequired(st, repo, i.Pull.Base) && !trustedHeadCheck(st, repo, i.Pull.HeadSHA, f.now()) {
-				ms.Blocked = "needs trusted CI for the current head"
+			if ciRequired(st, repo, i.Pull.Base) {
+				ms.RequiredCI = headCheckStatus(st, repo, i.Pull.HeadSHA, f.now())
+				if ms.Blocked == "" && ms.RequiredCI != "success" {
+					ms.Blocked = "needs trusted CI for the current head"
+				}
 			}
 		})
 	}

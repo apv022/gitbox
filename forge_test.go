@@ -308,6 +308,14 @@ func TestAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.mustFail(own, wc, "branch is protected", "push", "origin", "HEAD:refs/heads/main")
+	checkPage := func(want string) {
+		t.Helper()
+		code, body := wb.get("/demo/pulls/1")
+		if code != 200 || !strings.Contains(body, "<strong>Required CI</strong> · "+want+"</p>") || strings.Contains(body, "private runner detail") {
+			t.Fatalf("writer view of required CI: expected %s without logs, got HTTP %d", want, code)
+		}
+	}
+	checkPage("missing")
 	mergeBlocked := func() {
 		t.Helper()
 		if _, err := f.merge(ctx, owner(), "demo", 1, "fast-forward", false); errCode(err) != "conflict" {
@@ -336,31 +344,38 @@ func TestAcceptance(t *testing.T) {
 				t.Fatalf("wrong head accepted: %v", err)
 			}
 		}
-		if _, err := f.ciWorker("demo", id, token, result, "", head, job.Workflow); err != nil {
+		if _, err := f.ciWorker("demo", id, token, result, "private runner detail", head, job.Workflow); err != nil {
 			t.Fatal(err)
 		}
 	}
 	run("old", first, "success")
+	checkPage("missing")
 	run("failed", topic, "failure")
+	checkPage("failure")
 	mergeBlocked()
 	run("passed", topic, "success")
+	checkPage("success")
 	if err := f.ciEnqueue(ctx, reporter, "demo", "cancel", topic, false); err != nil {
 		t.Fatal(err)
 	}
+	checkPage("queued")
 	if err := f.ciCancel(reporter, "demo", "cancel", false); err != nil {
 		t.Fatal(err)
 	}
+	checkPage("canceled")
 	mergeBlocked()
 	run("revoked", topic, "success")
 	if err := f.ciRevoke(owner(), "demo", false); err != nil {
 		t.Fatal(err)
 	}
+	checkPage("untrusted")
 	mergeBlocked()
 	token, err = f.ciGrant(owner(), "demo", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	run("current", topic, "success")
+	checkPage("success")
 	if code, _, body := ob.post("/demo/pulls/1", "/demo/pulls/1/merge", url.Values{"method": {"merge"}}); code != http.StatusSeeOther {
 		t.Fatalf("merge: %d\n%s", code, body)
 	}

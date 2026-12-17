@@ -284,19 +284,44 @@ func ciRequired(st *state, repo, branch string) bool {
 // trustedHeadCheck accepts only the latest job for this exact commit, from the
 // still-enrolled runner. Manual status metadata is intentionally not consulted.
 func trustedHeadCheck(st *state, repo, head string, now time.Time) bool {
+	return headCheckStatus(st, repo, head, now) == "success"
+}
+
+// Return only a fixed label to the PR page. Never expose owner logs, request
+// IDs, runner identity or workflow details to a repository reader.
+func headCheckStatus(st *state, repo, head string, now time.Time) string {
+	if len(st.Extra[ciKey]) == 0 {
+		return "missing"
+	}
 	var all map[string]ciRepo
 	if json.Unmarshal(st.Extra[ciKey], &all) != nil {
-		return false
+		return "unavailable"
 	}
 	r := all[repo]
-	if r.Runner.Hash == "" || !now.Before(r.Runner.Expires) {
-		return false
-	}
 	var latest ciJob
 	for _, j := range r.Jobs {
 		if j.Commit == head && j.Sequence > latest.Sequence {
 			latest = j
 		}
 	}
-	return latest.Status == "success" && latest.Workflow != "" && latest.Holder == r.Runner.Hash
+	if latest.Sequence == 0 {
+		return "missing"
+	}
+	if latest.Workflow == "" {
+		return "unavailable"
+	}
+	switch latest.Status {
+	case "queued", "canceled":
+		return latest.Status
+	case "running", "success", "failure":
+		if r.Runner.Hash == "" || !now.Before(r.Runner.Expires) || latest.Holder != r.Runner.Hash {
+			return "untrusted"
+		}
+		if latest.Status == "running" && !now.Before(latest.Deadline) {
+			return "expired"
+		}
+		return latest.Status
+	default:
+		return "unavailable"
+	}
 }

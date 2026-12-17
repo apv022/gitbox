@@ -289,7 +289,8 @@ git push origin main</pre>{{end}}
 {{with .Issue.Pull}}<p>Wants to merge <strong>{{.HeadRepo}}:{{.Head}}</strong> (<span class="mono">{{short .HeadSHA}}</span>) into <strong>{{.Base}}</strong>.{{if .Merged}} Merged by {{.MergedBy}} as <a href="/{{$.Repo.Name}}/commit/{{.MergeSHA}}" class="mono">{{short .MergeSHA}}</a> on {{date .MergedAt}}.{{end}}</p>{{end}}
 {{with .Issue.Body}}<div class="readme markdown">{{markdown .}}</div>{{end}}
 {{if .Issue.Pull}}
-{{with .Checks}}<h2>Commit checks</h2><ul class="list">{{range .}}<li><strong>{{.Name}}</strong> · {{.State}} (attempt {{.Attempt}}){{with .Summary}}: {{.}}{{end}}</li>{{end}}</ul>{{end}}
+{{with .Merge.RequiredCI}}<p role="status"><strong>Required CI</strong> · {{.}}</p>{{end}}
+{{with .Checks}}<h2>Commit checks</h2><p class="note">Owner reports do not satisfy required CI.</p><ul class="list">{{range .}}<li><strong>{{.Name}}</strong> · {{.State}} (attempt {{.Attempt}}){{with .Summary}}: {{.}}{{end}}</li>{{end}}</ul>{{end}}
 {{with .Commits}}<h2>Commits</h2><ol class="list commits">{{range .}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}</span></li>{{end}}</ol>{{end}}
 {{with .Diff}}<h2>Changes</h2>{{template "diff" .}}{{end}}
 <h2>Line comments</h2>
