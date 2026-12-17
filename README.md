@@ -20,6 +20,28 @@ There are two ways in, and they share one set of repositories and permissions:
 
 The app ID stays `git`, so an upgrade keeps the actions and the stored repositories.
 
+## Install on a Sol host
+
+Gitbox runs on the host where you keep your repositories. That host needs
+system Git on its PATH. The phone or laptop opens Gitbox in Sol rather than
+running another Git server or installing a Gitbox APK. The existing app ID
+is `git`.
+
+Once a trusted publisher provides a signed Gitbox channel, follow that
+channel in Sol and install `git` on the host. Verify the publisher link
+before trusting it. Sol verifies the signed release record and matching
+artifact digest; no GitHub account is needed to use a Sol channel. A
+signature identifies the publisher, but does not sandbox host code.
+Availability of host selection and shortcuts depends on your Sol version.
+
+For local development, `make sol-bundle` builds a Sol channel artifact
+(`build/gitbox-<os>-<arch>.sol-app.tar`); `TARGET_OS` and `TARGET_ARCH`
+can select Linux or macOS, amd64 or arm64. The archive has the manifest,
+host executable and Seal of Jupiter icon at its root. For an unsigned
+local test, use `sol app install build/sol/<os>-<arch>` only on a disposable
+host you control. Use Sol's signed channel tools for distribution; this
+build does not publish a channel, create keys or make a public release.
+
 ## Screenshots
 
 The website is [apv022.github.io/gitbox](https://apv022.github.io/gitbox/), built from

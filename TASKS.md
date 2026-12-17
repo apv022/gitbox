@@ -84,6 +84,19 @@ operations steps; this file keeps status and open work.
 - Before going live (APV's call, separately): staging hostname, TLS, then a reversible move of
   one small repository; keep Forgejo and GitHub until restores and write controls hold there.
 
+## Sol-hosted distribution
+
+- [ ] Publish a trusted signed Sol channel after publisher approval and
+  verify install/update and launcher pin on a disposable host and phone.
+  The local `make sol-bundle` target creates Linux/macOS host artifacts
+  with stable app ID `git` and the Seal of Jupiter. No Android APK,
+  GitHub account in the Sol install flow, or changes to Gitbox data format.
+  Local `make check` passed; the extracted Linux amd64 package passed 10
+  Chromium checks at desktop and phone sizes. This is not a signed-channel
+  install, a live Sol host registration or a physical Android test.
+- [ ] Show the System Git runtime requirement before Sol authorizes install,
+  once the Sol package compatibility contract can describe host tools.
+
 ## Housekeeping
 
 The default branch is still `feature/repositories`; rename it to `main` (APV's call: a repo
