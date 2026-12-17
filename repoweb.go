@@ -43,7 +43,7 @@ func (f *Forge) repoPage(q *rq, repo, sub string) {
 	switch head {
 	case "":
 		f.summary(q, dir, rv, data)
-	case "tree", "blob", "raw":
+	case "tree", "blob":
 		f.browse(q, dir, rv, head, ref, query.Get("path"), data)
 	case "commits":
 		f.commits(q, dir, ref, query.Get("path"), query.Get("page"), data)
@@ -140,18 +140,6 @@ func (f *Forge) browse(q *rq, dir string, rv *repoView, kind, ref, p string, dat
 	b, trunc, err := blob(q.ctx(), dir, id, cp, 2<<20)
 	if err != nil {
 		q.fail(fail("not_found", "no such file"))
-		return
-	}
-	if kind == "raw" {
-		h := q.w.Header()
-		h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
-		if utf8.Valid(b) {
-			h.Set("Content-Type", "text/plain; charset=utf-8")
-		} else {
-			h.Set("Content-Type", "application/octet-stream")
-			h.Set("Content-Disposition", "attachment")
-		}
-		q.w.Write(b)
 		return
 	}
 	if utf8.Valid(b) && !strings.ContainsRune(string(b), 0) {
@@ -320,6 +308,10 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 		data["Issue"] = i
 		ms := f.checkMerge(q.ctx(), rv.Name, i)
 		data["Merge"] = ms
+		checks, err := f.checksFor(q.p, rv.Name, i.Pull.HeadSHA)
+		if err == nil {
+			data["Checks"] = checks
+		}
 		base := ms.BaseSHA
 		if i.Pull.Merged {
 			if c, err := showCommit(q.ctx(), dir, i.Pull.MergeSHA); err == nil && len(c.Parents) > 0 {

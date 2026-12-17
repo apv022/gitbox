@@ -37,8 +37,16 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 		}
 		return d
 	},
-	"add":    func(a, b int) int { return a + b },
-	"crumbs": crumbs,
+	"add":      func(a, b int) int { return a + b },
+	"crumbs":   crumbs,
+	"markdown": renderMarkdown,
+	"markdownFile": func(p string) bool {
+		switch strings.ToLower(path.Ext(p)) {
+		case ".md", ".markdown":
+			return true
+		}
+		return false
+	},
 }).ParseFS(uiFS, "ui/*.html"))
 
 type session struct {
@@ -131,6 +139,9 @@ func (f *Forge) publicHandler() http.Handler {
 				r.Header.Del(k)
 			}
 		}
+		if f.rawFile(w, r) {
+			return
+		}
 		p, basic, err := f.webPrincipal(r)
 		if m := gitPath.FindStringSubmatch(r.URL.Path); m != nil {
 			if err != nil {
@@ -165,6 +176,9 @@ func (f *Forge) publicHandler() http.Handler {
 // solWeb serves the same pages inside Sol, where the daemon has already identified the caller
 // (Sol-Self for the owner's devices).
 func (f *Forge) solWeb(w http.ResponseWriter, r *http.Request) {
+	if f.rawFile(w, r) {
+		return
+	}
 	q := &rq{f: f, w: w, r: r, p: f.solPrincipal(solCaller(r)), csrf: f.mac("sol"), sol: true}
 	setHeaders(w.Header())
 	w.Header().Del("Content-Security-Policy") // the Sol host sets its own

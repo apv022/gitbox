@@ -190,7 +190,7 @@
 <p>Branch <strong>{{.Ref}}</strong>{{with .Last}} · last commit <a href="/{{$.Repo.Name}}/commit/{{.ID}}">{{.Short}}</a> {{.Subject}} ({{.Author}}, {{date .Time}}){{end}}
 · <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}">Download tar.gz</a> · <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}&amp;format=zip">zip</a></p>
 {{template "entries" .}}
-{{with .Readme}}<section aria-labelledby="readme-h"><h2 id="readme-h">{{$.ReadmeName}}</h2><pre class="readme">{{.}}</pre>{{if $.ReadmeCut}}<p class="note">Cut short.</p>{{end}}</section>{{end}}
+{{with .Readme}}<section aria-labelledby="readme-h"><h2 id="readme-h">{{$.ReadmeName}}</h2>{{if markdownFile $.ReadmeName}}<div class="readme markdown">{{markdown .}}</div>{{else}}<pre class="readme">{{.}}</pre>{{end}}{{if $.ReadmeCut}}<p class="note">Cut short.</p>{{end}}</section>{{end}}
 {{else}}<p>This repository is empty. Push a branch to it:</p>
 <pre class="mono">git remote add origin {{.Repo.Clone}}
 git push origin main</pre>{{end}}
@@ -214,7 +214,7 @@ git push origin main</pre>{{end}}
 {{define "blob"}}{{template "head" .}}
 <h1>{{.Path}}</h1>
 {{template "path" .}}
-<p>{{size .Size}} · <a href="/{{.Repo.Name}}/raw?ref={{.Ref}}&amp;path={{.Path}}">Raw</a> · <a href="/{{.Repo.Name}}/commits?ref={{.Ref}}&amp;path={{.Path}}">History</a></p>
+<p>{{size .Size}}{{if .Repo.Public}} · <a href="/{{.Repo.Name}}/raw?ref={{.Commit}}&amp;path={{.Path}}">Raw (pinned commit)</a>{{end}} · <a href="/{{.Repo.Name}}/commits?ref={{.Ref}}&amp;path={{.Path}}">History</a></p>
 {{if .Binary}}<p>This file is binary. Use Raw to download it.</p>{{else}}
 <table class="code"><caption class="visually-hidden">Contents of {{.Path}}</caption><tbody>
 {{range $i, $l := .Lines}}<tr><th scope="row" class="ln">{{add $i 1}}</th><td><pre>{{$l}}</pre></td></tr>
@@ -287,8 +287,9 @@ git push origin main</pre>{{end}}
 <h1>{{.Issue.Title}} <span class="note">#{{.Issue.Number}}</span></h1>
 <p><span class="badge">{{if .Issue.Pull}}{{if .Issue.Pull.Merged}}merged{{else if .Issue.Open}}open{{else}}closed{{end}}{{else}}{{if .Issue.Open}}open{{else}}closed{{end}}{{end}}</span> opened by {{.Issue.Author}} on {{date .Issue.Created}}{{with .Issue.Imported}} · imported from {{.}}{{end}}</p>
 {{with .Issue.Pull}}<p>Wants to merge <strong>{{.HeadRepo}}:{{.Head}}</strong> (<span class="mono">{{short .HeadSHA}}</span>) into <strong>{{.Base}}</strong>.{{if .Merged}} Merged by {{.MergedBy}} as <a href="/{{$.Repo.Name}}/commit/{{.MergeSHA}}" class="mono">{{short .MergeSHA}}</a> on {{date .MergedAt}}.{{end}}</p>{{end}}
-{{with .Issue.Body}}<pre class="readme">{{.}}</pre>{{end}}
+{{with .Issue.Body}}<div class="readme markdown">{{markdown .}}</div>{{end}}
 {{if .Issue.Pull}}
+{{with .Checks}}<h2>Commit checks</h2><ul class="list">{{range .}}<li><strong>{{.Name}}</strong> · {{.State}} (attempt {{.Attempt}}){{with .Summary}}: {{.}}{{end}}</li>{{end}}</ul>{{end}}
 {{with .Commits}}<h2>Commits</h2><ol class="list commits">{{range .}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}</span></li>{{end}}</ol>{{end}}
 {{with .Diff}}<h2>Changes</h2>{{template "diff" .}}{{end}}
 <h2>Reviews</h2>
@@ -315,7 +316,7 @@ git push origin main</pre>{{end}}
 <button>Merge</button></form>{{else}}<p>Ready to merge; a writer can merge it.</p>{{end}}{{end}}{{end}}
 {{end}}
 <h2>Comments</h2>
-<ul class="list">{{range .Issue.Comments}}<li><strong>{{.Author}}</strong> <span class="note">{{date .Created}}</span><pre class="readme">{{.Body}}</pre></li>{{else}}<li>No comments.</li>{{end}}</ul>
+<ul class="list">{{range .Issue.Comments}}<li><strong>{{.Author}}</strong> <span class="note">{{date .Created}}</span><div class="readme markdown">{{markdown .Body}}</div></li>{{else}}<li>No comments.</li>{{end}}</ul>
 {{if .Signed}}
 <form method="post" action="/{{.Repo.Name}}/{{.Kind}}/{{.Issue.Number}}/comment" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}">

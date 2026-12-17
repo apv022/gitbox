@@ -1,0 +1,248 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+	"time"
+)
+
+const ciKey = "gitbox.ci.v1"
+const ciMaxJobs = 64
+const ciMaxLog = 4096
+const ciTTL = 15 * time.Minute
+
+type ciJob struct {
+	ID       string     `json:"id"`
+	Commit   string     `json:"commit"`
+	Status   string     `json:"status"`
+	Log      string     `json:"log,omitempty"`
+	Holder   string     `json:"holder,omitempty"`
+	Deadline time.Time  `json:"deadline,omitzero"`
+	Workflow string     `json:"workflow_sha256,omitempty"`
+	Spec     ciWorkflow `json:"spec,omitzero"`
+}
+type ciRunner struct {
+	Hash    string    `json:"hash"`
+	Expires time.Time `json:"expires"`
+}
+type ciRepo struct {
+	Jobs   map[string]ciJob `json:"jobs"`
+	Runner ciRunner         `json:"runner"`
+}
+
+// Each repository owns one independent credential. CI credentials never become Git principals.
+func (f *Forge) ciChange(repo string, action func(*ciRepo) error) error {
+	f.writes.RLock()
+	defer f.writes.RUnlock()
+	return f.update(func(s *state) error {
+		all := map[string]ciRepo{}
+		if b := s.Extra[ciKey]; len(b) != 0 {
+			if err := json.Unmarshal(b, &all); err != nil {
+				return err
+			}
+		}
+		if all == nil {
+			all = map[string]ciRepo{}
+		}
+		r := all[repo]
+		if r.Jobs == nil {
+			r.Jobs = map[string]ciJob{}
+		}
+		if err := action(&r); err != nil {
+			return err
+		}
+		all[repo] = r
+		b, err := json.Marshal(all)
+		if err != nil {
+			return err
+		}
+		if s.Extra == nil {
+			s.Extra = map[string]json.RawMessage{}
+		}
+		s.Extra[ciKey] = b
+		return nil
+	})
+}
+func (f *Forge) ciOwner(p principal, repo string) (string, error) {
+	if p.Agent || (p.Via != "sol-action" && p.Via != "cli") {
+		return "", fail("forbidden", "owner Sol action required")
+	}
+	if err := f.needOwner(p); err != nil {
+		return "", err
+	}
+	dir, _, err := f.need(p, repo, RoleAdmin)
+	return dir, err
+}
+func (f *Forge) ciGrant(p principal, repo string, dry bool) (string, error) {
+	if _, err := f.ciOwner(p, repo); err != nil || dry {
+		return "", err
+	}
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(b[:])
+	err := f.ciChange(repo, func(r *ciRepo) error {
+		ciRetire(r)
+		r.Runner = ciRunner{Hash: ciDigest(token), Expires: f.now().Add(time.Hour)}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+func ciRetire(r *ciRepo) {
+	for id, j := range r.Jobs {
+		if j.Status == "running" {
+			j.Status = "canceled"
+			j.Holder = ""
+			r.Jobs[id] = j
+		}
+	}
+}
+func (f *Forge) ciRevoke(p principal, repo string, dry bool) error {
+	if _, err := f.ciOwner(p, repo); err != nil || dry {
+		return err
+	}
+	return f.ciChange(repo, func(r *ciRepo) error { r.Runner = ciRunner{}; ciRetire(r); return nil })
+}
+func (f *Forge) ciEnqueue(ctx context.Context, p principal, repo, id, commit string, dry bool) error {
+	dir, err := f.ciOwner(p, repo)
+	if err != nil {
+		return err
+	}
+	if !valid.MatchString(id) || !fullCommit.MatchString(commit) {
+		return fail("bad_request", "require request ID and full commit")
+	}
+	if v, err := resolve(ctx, dir, commit); err != nil || v != commit {
+		return fail("not_found", "commit not found")
+	}
+	spec, digest, err := loadCIWorkflow(ctx, dir, commit)
+	if err != nil {
+		return err
+	}
+	if dry {
+		return nil
+	}
+	return f.ciChange(repo, func(r *ciRepo) error {
+		if old, ok := r.Jobs[id]; ok {
+			if old.Commit == commit {
+				return nil
+			}
+			return fail("conflict", "request ID already used")
+		}
+		if len(r.Jobs) >= ciMaxJobs {
+			return fail("conflict", "repository queue full")
+		}
+		r.Jobs[id] = ciJob{ID: id, Commit: commit, Status: "queued", Workflow: digest, Spec: spec}
+		return nil
+	})
+}
+func (f *Forge) ciCancel(p principal, repo, id string, dry bool) error {
+	if _, err := f.ciOwner(p, repo); err != nil || dry {
+		return err
+	}
+	return f.ciChange(repo, func(r *ciRepo) error {
+		j, ok := r.Jobs[id]
+		if !ok {
+			return notFound
+		}
+		if j.Status == "queued" || j.Status == "running" {
+			j.Status = "canceled"
+			j.Holder = ""
+			r.Jobs[id] = j
+		}
+		return nil
+	})
+}
+func (f *Forge) ciWorker(repo, id, token, status, log, commit, workflow string) (ciJob, error) {
+	if !valid.MatchString(repo) || !valid.MatchString(id) || len(token) != 64 {
+		return ciJob{}, fail("forbidden", "invalid runner credential")
+	}
+	if len(log) > ciMaxLog || strings.ContainsRune(log, 0) {
+		return ciJob{}, fail("bad_request", "invalid log")
+	}
+	if _, err := f.repoDir(repo); err != nil {
+		return ciJob{}, fail("forbidden", "invalid runner credential")
+	}
+	var out ciJob
+	hash := ciDigest(token)
+	err := f.ciChange(repo, func(r *ciRepo) error {
+		now := f.now()
+		if subtle.ConstantTimeCompare([]byte(r.Runner.Hash), []byte(hash)) != 1 || !now.Before(r.Runner.Expires) {
+			return fail("forbidden", "invalid runner credential")
+		}
+		j, ok := r.Jobs[id]
+		if !ok {
+			return notFound
+		}
+		if j.Workflow == "" {
+			return fail("conflict", "job was not queued with a validated workflow")
+		}
+		if status != "claim" && (commit != j.Commit || workflow != j.Workflow) {
+			return fail("conflict", "result does not match pinned job")
+		}
+		switch {
+		case status == "claim" && log == "" && j.Status == "queued":
+			for _, other := range r.Jobs {
+				if other.Status == "running" && now.Before(other.Deadline) {
+					return fail("conflict", "runner is busy")
+				}
+			}
+			j.Status = "running"
+			j.Holder = hash
+			j.Deadline = now.Add(ciTTL)
+		case status == "claim" && log == "" && j.Status == "running" && j.Holder == hash && now.Before(j.Deadline):
+			// A repeated request observes the same lease without extending it.
+		case (status == "success" || status == "failure") && j.Holder == hash && j.Status == "running" && now.Before(j.Deadline):
+			j.Status = status
+			j.Log = log
+		case (status == "success" || status == "failure") && j.Holder == hash && j.Status == status && j.Log == log:
+		default:
+			return fail("conflict", "stale or invalid runner transition")
+		}
+		r.Jobs[id] = j
+		out = j
+		out.Holder = ""
+		return nil
+	})
+	return out, err
+}
+
+// ciStatus keeps workflow logs owner-private, even for public repositories.
+func (f *Forge) ciStatus(p principal, repo, id string) (ciJob, error) {
+	if _, _, err := f.need(p, repo, RoleRead); err != nil {
+		return ciJob{}, err
+	}
+	if _, err := f.ciOwner(p, repo); err != nil {
+		return ciJob{}, err
+	}
+	f.lock()
+	defer f.mu.Unlock()
+	all := map[string]ciRepo{}
+	if b := f.st.Extra[ciKey]; len(b) != 0 {
+		if err := json.Unmarshal(b, &all); err != nil {
+			return ciJob{}, err
+		}
+	}
+	j, ok := all[repo].Jobs[id]
+	if !ok {
+		return ciJob{}, notFound
+	}
+	if j.Status == "running" && !f.now().Before(j.Deadline) {
+		j.Status = "expired"
+	}
+	j.Holder = ""
+	return j, nil
+}
+
+func ciDigest(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}

@@ -34,7 +34,7 @@ var valid = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
 // gitEnv keeps the user's and system Git config away from repository operations.
 func gitEnv() []string {
-	return []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+	return []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_NO_REPLACE_OBJECTS=1"}
 }
 
 func solCaller(r *http.Request) sol.Caller { return sol.CallerOf(r) }
@@ -154,10 +154,12 @@ const usage = `ritbox: a Git forge for a Sol node
       import   -name NAME -source URL|PATH          mirror a repository (read-only until detached)
       sync     -name NAME [-prune]
       list
+      ci-enroll -name REPO           create one short-lived runner token (local only)
+      ci-revoke -name REPO           revoke the runner and cancel active jobs
   ritbox backup  -data DIR -out FILE                  consistent snapshot (keep it private)
   ritbox restore -in FILE -data NEWDIR                unpack into an empty folder and verify
   ritbox verify  -data DIR [-backup FILE]             fsck every repository; compare with a backup
-  ritbox import-meta -data DIR -name REPO -from github|forgejo -api URL -repo OWNER/NAME
+  ritbox import-meta -data DIR -name REPO -from github|forgejo -api URL -repo OWNER/NAME [-n] [-strict]
                                                       copy issues, pull requests and releases
 
 Admin commands change the data folder directly; a running ritbox picks the change up.
@@ -242,12 +244,14 @@ func cli(cmd string, args []string) int {
 		api := fs.String("api", "", "API base, e.g. https://api.github.com or https://codeberg.org/api/v1")
 		src := fs.String("repo", "", "OWNER/NAME at the source")
 		limit := fs.Int("limit", 200, "most issues and pull requests to copy")
+		dry := fs.Bool("n", false, "rehearse and verify transfers without applying metadata")
+		strict := fs.Bool("strict", false, "do not apply incomplete supported metadata")
 		if fs.Parse(args) != nil || *name == "" || *src == "" || *api == "" {
 			fmt.Fprint(os.Stderr, usage)
 			return 2
 		}
 		f := mustOpen(*data)
-		rep, err := f.importMeta(context.Background(), owner(), *name, metaSource{Kind: *from, API: *api, Repo: *src, Token: os.Getenv("RITBOX_IMPORT_TOKEN"), Limit: *limit})
+		rep, err := f.importMeta(context.Background(), owner(), *name, metaSource{Kind: *from, API: *api, Repo: *src, Token: os.Getenv("RITBOX_IMPORT_TOKEN"), Limit: *limit, DryRun: *dry, Strict: *strict})
 		if rep != nil {
 			b, _ := json.MarshalIndent(rep, "", " ")
 			fmt.Println(string(b))
@@ -312,6 +316,26 @@ func (f *Forge) adminCommand(cmd string, args []string) (any, error) {
 	ctx := context.Background()
 	p := owner()
 	switch cmd {
+	case "ci-enroll":
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		token, err := f.ciGrant(p, *name, *dry)
+		if err != nil {
+			return nil, err
+		}
+		if *dry {
+			return map[string]any{"dry_run": true, "repository": *name}, nil
+		}
+		return map[string]string{"repository": *name, "runner_token": token}, nil
+	case "ci-revoke":
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		if err := f.ciRevoke(p, *name, *dry); err != nil {
+			return nil, err
+		}
+		return map[string]any{"repository": *name, "dry_run": *dry}, nil
 	case "list":
 		return f.visibleRepos(p, ""), nil
 	case "config":

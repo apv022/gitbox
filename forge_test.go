@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/apv022/sol/sdk/go/sol"
@@ -244,6 +246,48 @@ func TestAcceptance(t *testing.T) {
 	if _, html := ob.get("/demo/pulls/1"); !strings.Contains(html, "add feature") || !strings.Contains(html, "&#43;feature") {
 		t.Fatal("pull request page lacks the commit or the diff")
 	}
+	check := commitCheck{Commit: topic, Name: "build", Attempt: 1, State: "pending"}
+	reporter := principal{Owner: true, Write: true, Via: "sol-action"}
+	if err := f.reportCheck(ctx, principal{Owner: true, Agent: true, Via: "sol-action"}, "demo", check, false); errCode(err) != "forbidden" {
+		t.Fatalf("agent reported check: %v", err)
+	}
+	if err := f.reportCheck(ctx, reporter, "demo", check, true); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := f.checksFor(reporter, "demo", topic); err != nil || len(rows) != 0 {
+		t.Fatalf("dry run persisted: %v %v", rows, err)
+	}
+	postCheck := func(c commitCheck) int {
+		b, _ := json.Marshal(map[string]any{"name": "demo", "check": c})
+		req := httptest.NewRequest("POST", "/_sol/actions/git.checks.report", bytes.NewReader(b))
+		req.Header.Set("Sol-Self", "1")
+		w := httptest.NewRecorder()
+		f.solHandler().ServeHTTP(w, req)
+		return w.Code
+	}
+	if code := postCheck(check); code != 200 {
+		t.Fatalf("pending check: %d", code)
+	}
+	pending := check
+	check.State, check.Summary = "success", "result <b>ready</b>"
+	if code := postCheck(check); code != 200 {
+		t.Fatalf("successful check: %d", code)
+	}
+	if code := postCheck(check); code != 200 {
+		t.Fatalf("idempotent check: %d", code)
+	}
+	if code := postCheck(pending); code < 400 {
+		t.Fatalf("old result accepted: %d", code)
+	}
+	if rows, err := f.checksFor(reporter, "demo", first); err != nil || len(rows) != 0 {
+		t.Fatalf("status leaked onto another commit: %v %v", rows, err)
+	}
+	if _, err := f.checksFor(principal{}, "demo", topic); errCode(err) != "not_found" {
+		t.Fatalf("private checks visible: %v", err)
+	}
+	if _, page := ob.get("/demo/pulls/1"); !strings.Contains(page, "Commit checks") || !strings.Contains(page, "result &lt;b&gt;ready&lt;/b&gt;") {
+		t.Fatal("PR lacks escaped check result")
+	}
 	if code, _, body := ob.post("/demo/pulls/1", "/demo/pulls/1/review", url.Values{"verdict": {"approve"}, "body": {"Looks good."}}); code != http.StatusSeeOther {
 		t.Fatalf("review: %d\n%s", code, body)
 	}
@@ -426,7 +470,7 @@ func TestPublicRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := s.clone(own, "pub")
-	id := commitFile(t, s, w, "README.md", "hello\n", "hello")
+	id := commitFile(t, s, w, "README.md", "# hello\n\n<img src=unsafe>\n", "hello")
 	s.must(own, w, "push", "--quiet", "origin", "main")
 
 	c := s.clone(cred{}, "pub")
@@ -438,16 +482,19 @@ func TestPublicRepository(t *testing.T) {
 	b := s.browser()
 	for path, want := range map[string]string{
 		"/":                                 "pub",
-		"/pub":                              "hello",
+		"/pub":                              "<h3>hello</h3>",
 		"/pub/blob?ref=main&path=README.md": "hello",
 		"/pub/commits":                      "hello",
-		"/pub/commit/" + id:                 "&#43;hello",
+		"/pub/commit/" + id:                 "&#43;# hello",
 		"/pub/branches":                     "main",
 	} {
 		code, html := b.get(path)
 		if code != 200 || !strings.Contains(html, want) {
 			t.Fatalf("%s: %d, want %q\n%s", path, code, want, html)
 		}
+	}
+	if _, page := b.get("/pub"); strings.Contains(page, "<img src=unsafe>") || !strings.Contains(page, "&lt;img src=unsafe&gt;") {
+		t.Fatal("README HTML was not displayed as escaped text")
 	}
 	if _, html := b.get("/?q=e"); strings.Contains(html, "secret") {
 		t.Fatal("search shows a private repository")
@@ -523,17 +570,33 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 	own := ownerCred(t, f)
 	src := t.TempDir()
 	s.must(cred{}, src, "init", "--quiet")
-	base := commitFile(t, s, src, "a", "a\n", "one")
+	if err := os.MkdirAll(filepath.Join(src, ".github", "workflows"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	base := commitFile(t, s, src, ".github/workflows/fixture.yml", "name: data-only\n", "one")
 	s.must(cred{}, src, "tag", "v1")
 	s.must(cred{}, src, "checkout", "--quiet", "-b", "topic")
 	head := commitFile(t, s, src, "b", "b\n", "two")
 	s.must(cred{}, src, "update-ref", "refs/pull/2/head", head)
 	s.must(cred{}, src, "checkout", "--quiet", "main")
 
+	sourceRefs, err := allRefs(ctx, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.importMirror(ctx, owner(), "imp", src, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.repoDir("imp"); err == nil {
+		t.Fatal("mirror dry run created repository")
+	}
 	if err := f.importMirror(ctx, owner(), "imp", src, false); err != nil {
 		t.Fatal(err)
 	}
 	m := refsOf(t, f, "imp")
+	if !maps.Equal(m, sourceRefs) {
+		t.Fatalf("exact refs mismatch: %v != %v", m, sourceRefs)
+	}
 	if m["refs/heads/main"] != base || m["refs/tags/v1"] != base || m["refs/pull/2/head"] != head {
 		t.Fatalf("mirror refs: %v", m)
 	}
@@ -541,6 +604,7 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 	commitFile(t, s, w, "c", "c", "local")
 	s.mustFail(own, w, "read-only mirror", "push", "origin", "HEAD:refs/heads/x")
 
+	var broken atomic.Bool
 	var api *httptest.Server
 	api = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		j := func(v any) { json.NewEncoder(w).Encode(v) }
@@ -558,19 +622,59 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 			j(map[string]any{"merged": false, "base": map[string]string{"ref": "main"}, "head": map[string]string{"ref": "topic", "sha": head}})
 		case r.URL.Path == "/repos/o/r/releases":
 			j([]map[string]any{{"tag_name": "v1", "name": "One", "body": "first", "author": map[string]string{"login": "ann"}, "published_at": "2026-01-04T00:00:00Z", "created_at": "2026-01-04T00:00:00Z",
-				"assets": []map[string]any{{"name": "tool.bin", "size": 4, "browser_download_url": api.URL + "/dl/tool.bin"}}}})
+				"assets": []map[string]any{{"name": "tool.bin", "size": 4, "browser_download_url": api.URL + "/dl/tool.bin"}, {"name": "extra.bin", "size": 4, "browser_download_url": api.URL + "/dl/extra.bin"}}}})
 		case r.URL.Path == "/dl/tool.bin":
 			w.Write([]byte("tool"))
+		case r.URL.Path == "/dl/extra.bin":
+			if broken.Load() {
+				w.Write([]byte("bad"))
+			} else {
+				w.Write([]byte("more"))
+			}
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer api.Close()
-	rep, err := f.importMeta(ctx, owner(), "imp", metaSource{Kind: "github", API: api.URL, Repo: "o/r"})
+	srcMeta := metaSource{Kind: "github", API: api.URL, Repo: "o/r", Strict: true, DryRun: true}
+	var preImport bytes.Buffer
+	if _, err := f.backup(ctx, &preImport); err != nil {
+		t.Fatal(err)
+	}
+	dry, err := f.importMeta(ctx, owner(), "imp", srcMeta)
+	if err != nil || !dry.Ready || !dry.DryRun || dry.Assets != 2 {
+		t.Fatalf("dry: %+v %v", dry, err)
+	}
+	assertClean := func() {
+		t.Helper()
+		if _, ok := f.issue("imp", 1); ok {
+			t.Fatal("metadata changed before successful import")
+		}
+		if _, err := os.Stat(f.assetPath("imp", "v1", "tool.bin")); !os.IsNotExist(err) {
+			t.Fatalf("asset stage leaked: %v", err)
+		}
+	}
+	assertClean()
+	srcMeta.DryRun = false
+	broken.Store(true)
+	bad, err := f.importMeta(ctx, owner(), "imp", srcMeta)
+	if errCode(err) != "conflict" || bad.Ready || len(bad.Skipped) == 0 || bad.Assets != 1 {
+		t.Fatalf("strict incomplete import: %+v %v", bad, err)
+	}
+	assertClean()
+	prior, beforeVerify, err := restore(ctx, bytes.NewReader(preImport.Bytes()), filepath.Join(t.TempDir(), "before"))
+	if err != nil || beforeVerify == nil || !beforeVerify.OK() || !maps.Equal(refsOf(t, prior, "imp"), sourceRefs) {
+		t.Fatalf("pre-import restore: %v", err)
+	}
+	if _, ok := prior.issue("imp", 1); ok {
+		t.Fatal("pre-import restore has metadata")
+	}
+	broken.Store(false)
+	rep, err := f.importMeta(ctx, owner(), "imp", srcMeta)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Issues != 1 || rep.Pulls != 1 || rep.Comments != 1 || rep.Releases != 1 || rep.Assets != 1 || rep.PullHeads != 1 {
+	if rep.Issues != 1 || rep.Pulls != 1 || rep.Comments != 1 || rep.Releases != 1 || rep.Assets != 2 || rep.PullHeads != 1 {
 		t.Fatalf("report: %+v", rep)
 	}
 	i, _ := f.issue("imp", 1)
@@ -580,6 +684,42 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 	rel, _ := f.release("imp", "v1")
 	if rel.Draft || rel.Commit != base || rel.Assets[0].SHA256 != sha256Hex("tool") {
 		t.Fatalf("release: %+v", rel)
+	}
+	pr, ok := f.issue("imp", 2)
+	if !ok || pr.Pull == nil || pr.Pull.HeadSHA != head || len(pr.Pull.Reviews) != 0 || !strings.Contains(strings.Join(rep.NotCarried, " "), "review verdicts") {
+		t.Fatal("PR or explicit review-coverage warning missing")
+	}
+	if f.repoMeta("imp").Public || f.repoMeta("imp").Mirror == "" {
+		t.Fatal("import changed default-private/mirror policy")
+	}
+	if code, _ := s.browser().get("/imp"); code != http.StatusUnauthorized {
+		t.Fatalf("private repository exposed: %d", code)
+	}
+	if _, err := f.uploadAsset(owner(), "imp", "v1", "late.bin", strings.NewReader("x"), false); err == nil {
+		t.Fatal("imported published release was mutable")
+	}
+	var after bytes.Buffer
+	if _, err := f.backup(ctx, &after); err != nil {
+		t.Fatal(err)
+	}
+	copy, ver, err := restore(ctx, &after, filepath.Join(t.TempDir(), "after"))
+	if err != nil || ver == nil || !ver.OK() || !maps.Equal(refsOf(t, copy, "imp"), sourceRefs) {
+		t.Fatalf("post-import restore: %v", err)
+	}
+	restored := newSite(t, copy)
+	auth := restored.browser()
+	auth.login(ownerCred(t, copy))
+	_, man := auth.get("/imp/release/manifest?tag=v1")
+	_, sig := auth.get("/imp/release/manifest.sig?tag=v1")
+	pub, err := copy.publicKey()
+	if err != nil || verifyManifest(pub, strings.TrimSpace(sig), []byte(man)) != nil || !strings.Contains(man, sha256Hex("more")) {
+		t.Fatal("restored release manifest missing or invalid")
+	}
+	if _, body := auth.get("/imp/release/download?tag=v1&name=tool.bin"); body != "tool" {
+		t.Fatalf("wrong restored asset: %q", body)
+	}
+	if got, err := allRefs(ctx, src); err != nil || !maps.Equal(got, sourceRefs) {
+		t.Fatalf("source refs changed: %v %v", got, err)
 	}
 	if _, err := f.importMeta(ctx, owner(), "imp", metaSource{Kind: "github", API: api.URL, Repo: "o/r"}); err == nil {
 		t.Fatal("a second import was accepted")

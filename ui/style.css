@@ -95,3 +95,6 @@ form.stack { gap: .55rem; }
   form.search input { width: 100%; min-width: 0; }
   th, td { padding: .45rem .35rem; }
 }
+
+.markdown { overflow-wrap: anywhere; }
+.markdown pre { white-space: pre-wrap; }

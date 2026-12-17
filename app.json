@@ -21,6 +21,140 @@
    "effect": "read"
   },
   {
+   "name": "git.checks.list",
+   "description": "List owner-attested statuses for one exact commit",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "commit"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "read"
+  },
+  {
+   "name": "git.checks.report",
+   "description": "Report an owner-attested status; does not run or gate a build",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "check"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "check": {
+      "type": "object",
+      "required": [
+       "commit",
+       "name",
+       "attempt",
+       "state"
+      ],
+      "properties": {
+       "commit": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "attempt": {
+        "type": "integer"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "pending",
+         "running",
+         "success",
+         "failure",
+         "canceled"
+        ]
+       },
+       "summary": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.ci.enqueue",
+   "description": "Queue a workflow ID on one exact commit; no host execution",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "id",
+     "commit"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.ci.cancel",
+   "description": "Cancel a queued or in-progress workflow",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "id"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.ci.status",
+   "description": "Read one workflow status and bounded log",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "id"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "read"
+  },
+  {
    "name": "git.create",
    "description": "Create an empty bare repository (private unless public is true)",
    "input": {

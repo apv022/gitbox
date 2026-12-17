@@ -22,14 +22,18 @@ import (
 // each item records where it came from. The source is only read.
 
 type metaSource struct {
-	Kind  string // github or forgejo
-	API   string // https://api.github.com, https://codeberg.org/api/v1, ...
-	Repo  string // owner/name
-	Token string // optional, for private sources and rate limits; never stored
-	Limit int
+	Kind   string // github or forgejo
+	API    string // https://api.github.com, https://codeberg.org/api/v1, ...
+	Repo   string // owner/name
+	Token  string // optional, for private sources and rate limits; never stored
+	Limit  int
+	DryRun bool
+	Strict bool
 }
 
 type metaReport struct {
+	DryRun       bool     `json:"dry_run,omitempty"`
+	Ready        bool     `json:"ready"`
 	Source       string   `json:"source"`
 	Issues       int      `json:"issues"`
 	Pulls        int      `json:"pull_requests"`
@@ -49,7 +53,7 @@ var notCarried = []string{
 	"labels, milestones, assignees, reactions and projects",
 	"line comments on diffs and review verdicts (pull request conversation comments are copied)",
 	"accounts: authors are kept as source:login text, with no Ritbox account",
-	"webhooks, CI configuration runs and their logs, deploy keys, secrets and branch protection",
+	"webhooks, CI runs and their logs, deploy keys, secrets and branch protection; tracked workflow files remain Git data",
 	"Git LFS objects (pointer files stay in Git; fetch the objects from the source separately)",
 	"wiki (a separate Git repository: mirror it as its own repository)",
 }
@@ -135,7 +139,7 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 		src.Limit = 200
 	}
 	c := &metaClient{base: base.String(), repo: src.Repo, token: src.Token, kind: src.Kind, hc: &http.Client{Timeout: 2 * time.Minute}}
-	rep := &metaReport{Source: src.Kind + ":" + base.Host + "/" + src.Repo, NotCarried: notCarried}
+	rep := &metaReport{Source: src.Kind + ":" + base.Host + "/" + src.Repo, NotCarried: notCarried, DryRun: src.DryRun}
 	prefix := src.Kind + ":"
 
 	var items []apiIssue
@@ -149,6 +153,9 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 			return rep, err
 		}
 		items = append(items, batch...)
+		if len(batch) == 50 && len(items) >= src.Limit {
+			rep.TruncatedAt = src.Limit
+		}
 		if len(batch) < 50 {
 			break
 		}
@@ -159,10 +166,13 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 	}
 	var issues []*Issue
 	maxNum := 0
+	seenIssues := map[int]bool{}
 	for _, it := range items {
-		if it.Number <= 0 {
+		if it.Number <= 0 || seenIssues[it.Number] {
+			rep.Skipped = append(rep.Skipped, fmt.Sprintf("invalid or duplicate issue number %d", it.Number))
 			continue
 		}
+		seenIssues[it.Number] = true
 		maxNum = max(maxNum, it.Number)
 		is := &Issue{Number: it.Number, Title: clip(it.Title, 200), Body: clip(it.Body, 60000), Author: prefix + it.User.Login,
 			Open: it.State == "open", Created: it.Created.UTC(), Updated: it.Updated.UTC(), Imported: it.HTMLURL}
@@ -203,7 +213,12 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 				rep.PullHeads++
 				if pl.HeadSHA == "" {
 					pl.HeadSHA = id
+				} else if id != pl.HeadSHA {
+					rep.Skipped = append(rep.Skipped, fmt.Sprintf("pull request #%d: mirrored head differs", it.Number))
 				}
+			}
+			if _, e := resolve(ctx, dir, pullRef(it.Number)); e != nil {
+				rep.Skipped = append(rep.Skipped, fmt.Sprintf("pull request #%d: mirrored head missing", it.Number))
 			}
 			is.Pull = pl
 			rep.Pulls++
@@ -217,12 +232,31 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 	if err := c.get(ctx, fmt.Sprintf("/repos/%s/releases?per_page=100&limit=50", src.Repo), &rels); err != nil {
 		return rep, err
 	}
+	releaseLimit := 100
+	if src.Kind == "forgejo" {
+		releaseLimit = 50
+	}
+	if len(rels) >= releaseLimit {
+		rep.Skipped = append(rep.Skipped, "release listing reached the page limit; completeness is not verified")
+	}
+	tmpRoot := filepath.Join(f.root, "tmp")
+	if err := os.MkdirAll(tmpRoot, 0700); err != nil {
+		return rep, err
+	}
+	stage, err := os.MkdirTemp(tmpRoot, "metadata-")
+	if err != nil {
+		return rep, err
+	}
+	defer os.RemoveAll(stage)
+	stagedAssets := filepath.Join(stage, "assets")
+	seenTags := map[string]bool{}
 	var releases []*Release
 	for _, r := range rels {
-		if !validBranch(r.Tag) {
+		if !validBranch(r.Tag) || seenTags[r.Tag] {
 			rep.Skipped = append(rep.Skipped, fmt.Sprintf("release %q: unusable tag name", r.Tag))
 			continue
 		}
+		seenTags[r.Tag] = true
 		commit, err := resolve(ctx, dir, "refs/tags/"+r.Tag)
 		if err != nil {
 			rep.Skipped = append(rep.Skipped, fmt.Sprintf("release %s: the tag is not in this repository", r.Tag))
@@ -232,12 +266,15 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 		if r.Published != nil && !r.Draft {
 			rel.Published = r.Published.UTC()
 		}
+		seenAssets := map[string]bool{}
 		for _, a := range r.Assets {
-			if !assetName.MatchString(a.Name) || a.Size > f.cfg.MaxAsset {
+			if !assetName.MatchString(a.Name) || a.Size < 0 || a.Size > f.cfg.MaxAsset || seenAssets[a.Name] {
 				rep.Skipped = append(rep.Skipped, fmt.Sprintf("release %s file %q: unusable name or too large", r.Tag, a.Name))
 				continue
 			}
-			as, err := f.fetchAsset(ctx, c, repo, r.Tag, a.Name, a.URL)
+			seenAssets[a.Name] = true
+			dst := filepath.Join(stagedAssets, hex.EncodeToString([]byte(r.Tag)), a.Name)
+			as, err := f.fetchAsset(ctx, c, dst, a.Name, a.URL, a.Size)
 			if err != nil {
 				rep.Skipped = append(rep.Skipped, fmt.Sprintf("release %s file %s: %v", r.Tag, a.Name, err))
 				continue
@@ -249,9 +286,34 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 		releases = append(releases, rel)
 		rep.Releases++
 	}
+	rep.Ready = len(rep.Skipped) == 0 && rep.TruncatedAt == 0 && rep.CommentsNote == ""
+	if src.Strict && !rep.Ready {
+		return rep, fail("conflict", "metadata import is incomplete; nothing applied")
+	}
+	if src.DryRun {
+		return rep, nil
+	}
+	f.writes.Lock()
+	defer f.writes.Unlock()
+	finalAssets := filepath.Join(f.root, "releases", repo)
+	moved := false
 	err = f.update(func(st *state) error {
 		if len(st.Issues[repo])+len(st.Releases[repo]) > 0 {
 			return fail("conflict", "the repository gained issues or releases during the import")
+		}
+		if rep.Assets > 0 {
+			if _, err := os.Lstat(finalAssets); err == nil {
+				return fail("conflict", "release files already exist")
+			} else if !os.IsNotExist(err) {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(finalAssets), 0700); err != nil {
+				return err
+			}
+			if err := os.Rename(stagedAssets, finalAssets); err != nil {
+				return err
+			}
+			moved = true
 		}
 		st.Issues[repo] = issues
 		st.Releases[repo] = releases
@@ -259,6 +321,11 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 		return nil
 	})
 	if err != nil {
+		if moved {
+			if rollbackErr := os.Rename(finalAssets, stagedAssets); rollbackErr != nil {
+				return rep, fmt.Errorf("metadata save: %w; asset rollback: %v", err, rollbackErr)
+			}
+		}
 		return rep, err
 	}
 	f.audit(p, "repo.import-meta", repo, fmt.Sprintf("%s: %d issues, %d pull requests, %d releases", rep.Source, rep.Issues, rep.Pulls, rep.Releases))
@@ -275,7 +342,7 @@ func clip(s string, n int) string {
 func isLoopback(host string) bool { return host == "127.0.0.1" || host == "localhost" || host == "::1" }
 
 // fetchAsset downloads one release file to its place, hashing it on the way.
-func (f *Forge) fetchAsset(ctx context.Context, c *metaClient, repo, tag, name, raw string) (Asset, error) {
+func (f *Forge) fetchAsset(ctx context.Context, c *metaClient, dst, name, raw string, expected int64) (Asset, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname()))) {
 		return Asset{}, fmt.Errorf("unusable download address")
@@ -294,9 +361,6 @@ func (f *Forge) fetchAsset(ctx context.Context, c *metaClient, repo, tag, name, 
 	if resp.StatusCode != 200 {
 		return Asset{}, fmt.Errorf("download answered %s", resp.Status)
 	}
-	f.writes.RLock()
-	defer f.writes.RUnlock()
-	dst := f.assetPath(repo, tag, name)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return Asset{}, err
 	}
@@ -315,6 +379,9 @@ func (f *Forge) fetchAsset(ctx context.Context, c *metaClient, repo, tag, name, 
 	}
 	if n > f.cfg.MaxAsset {
 		return Asset{}, fmt.Errorf("larger than the %d-byte limit", f.cfg.MaxAsset)
+	}
+	if n != expected {
+		return Asset{}, fmt.Errorf("expected %d bytes, received %d", expected, n)
 	}
 	if err := os.Rename(tmp.Name(), dst); err != nil {
 		return Asset{}, err

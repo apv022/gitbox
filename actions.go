@@ -83,6 +83,61 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		}
 		return names, nil
 	})
+	reg("git.checks.list", func(ctx context.Context, p principal, c sol.Call) (any, error) {
+		var in struct {
+			Name   string `json:"name"`
+			Commit string `json:"commit"`
+		}
+		if err := args(c, &in); err != nil {
+			return nil, err
+		}
+		return f.checksFor(p, in.Name, in.Commit)
+	})
+	reg("git.checks.report", func(ctx context.Context, p principal, c sol.Call) (any, error) {
+		var in struct {
+			Name  string      `json:"name"`
+			Check commitCheck `json:"check"`
+		}
+		if err := args(c, &in); err != nil {
+			return nil, err
+		}
+		if err := f.reportCheck(ctx, p, in.Name, in.Check, c.DryRun); err != nil {
+			return nil, err
+		}
+		return done(c.DryRun, "report check", in.Check), nil
+	})
+	type ciActionArgs struct {
+		Name   string `json:"name"`
+		ID     string `json:"id"`
+		Commit string `json:"commit"`
+	}
+	reg("git.ci.enqueue", func(ctx context.Context, p principal, c sol.Call) (any, error) {
+		var in ciActionArgs
+		if err := args(c, &in); err != nil {
+			return nil, err
+		}
+		if err := f.ciEnqueue(ctx, p, in.Name, in.ID, in.Commit, c.DryRun); err != nil {
+			return nil, err
+		}
+		return done(c.DryRun, "enqueue workflow", in.ID), nil
+	})
+	reg("git.ci.cancel", func(ctx context.Context, p principal, c sol.Call) (any, error) {
+		var in ciActionArgs
+		if err := args(c, &in); err != nil {
+			return nil, err
+		}
+		if err := f.ciCancel(p, in.Name, in.ID, c.DryRun); err != nil {
+			return nil, err
+		}
+		return done(c.DryRun, "cancel workflow", in.ID), nil
+	})
+	reg("git.ci.status", func(ctx context.Context, p principal, c sol.Call) (any, error) {
+		var in ciActionArgs
+		if err := args(c, &in); err != nil {
+			return nil, err
+		}
+		return f.ciStatus(p, in.Name, in.ID)
+	})
 	reg("git.create", func(ctx context.Context, p principal, c sol.Call) (any, error) {
 		var in struct {
 			Name        string `json:"name"`

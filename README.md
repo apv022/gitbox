@@ -20,6 +20,48 @@ There are two ways in, and they share one set of repositories and permissions:
 
 The app ID stays `git`, so an upgrade keeps the actions and the stored repositories.
 
+## CI protocol rehearsal
+
+A local owner can use `ritbox admin -data DIR ci-enroll -name REPO` to issue a
+repository-scoped one-hour runner token, and `ci-revoke` to cancel active leases
+and revoke it. The enrollment output is secret. A queued commit must contain
+`.gitbox/workflow.json` as a regular file, with version 1 and one to eight
+`verify-sha256` steps. Each step has a canonical relative `path` and a
+lowercase hex `sha256`. Shell commands, arbitrary step kinds, network and
+secret declarations are not part of this format. A result must match both the
+full commit and workflow digest of the claimed job.
+
+Only the deterministic fixture runs this recipe today. The private runner
+HTTP handler is not mounted in the forge, no repository code runs on the
+forge host, and CI results do not count as required merge checks. An isolated
+runner and a private transport are prerequisites for enabling that path.
+
+## Rehearse a metadata migration
+
+Mirror the Git objects first into a disposable private target. Run
+`ritbox import-meta … -n -strict` to compare supported metadata and validate
+the transfer sizes without installing records or release files. Strict mode
+blocks incomplete imports, including missing PR heads or release assets.
+The report lists unsupported metadata separately; for example, imported PR
+conversation comments are not review verdicts, and workflow files copied by
+Git are never executed by import. Re-run without `-n` only after reviewing the
+source and scope. Keep a tested backup; copying metadata does not make a mirror
+writable, carry GitHub's permissions or change public visibility.
+
+## Pinned raw files
+
+For an intentionally public repository, open a regular file and copy its
+**Raw (pinned commit)** link, for example
+`/project/raw?ref=<full-commit-id>&path=install.sh`. The commit must be reachable
+from a public branch or tag. The URL serves the same bytes on repeat requests
+while the repository and commit remain public; releases can instead pin signed
+assets. Raw files are capped at 2 MiB and served as downloads with no cache.
+
+The response's SHA-256 `Content-Digest` covers the returned bytes, not publisher
+identity. For a bootstrap script, verify a digest from an independently trusted
+record or use a signed release before executing it. Raw ignores authentication;
+private files are not available through this surface.
+
 ## Install on a Sol host
 
 Gitbox runs on the host where you keep your repositories. That host needs
