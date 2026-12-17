@@ -1,0 +1,17 @@
+<section class="sec" id="who">
+  <div class="wrap">
+    <div class="sec-head rv"><span class="kicker">Who can do what</span><h2>Pick a person. See what Ritbox lets them do.</h2>
+      <p>These are the default rules from the README, for a repository with <code>main</code> protected. Visibility and roles are separate: a public repository can be read by anyone, a private one only by its members.</p></div>
+    <div class="perm toy rv" data-perm>
+      <div class="perm-roles" role="group" aria-label="Who is asking">
+        <button type="button" data-role="anon" aria-pressed="false"><span class="av">?</span>Anonymous</button>
+        <button type="button" data-role="reader" aria-pressed="false"><span class="av">R</span>Reader</button>
+        <button type="button" data-role="writer" aria-pressed="true"><span class="av">W</span>Writer</button>
+        <button type="button" data-role="admin" aria-pressed="false"><span class="av">A</span>Admin</button>
+      </div>
+      <p class="perm-desc" data-perm-desc aria-live="polite"></p>
+      <div class="perm-list" data-perm-list></div>
+      <noscript><p class="toy-note">With JavaScript off: anyone can read public repositories; members read private ones; writers push branches; only admins push to main; nobody moves or deletes a tag, force-pushes, or approves their own pull request.</p></noscript>
+    </div>
+  </div>
+</section>

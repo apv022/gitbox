@@ -16,6 +16,23 @@ There are two ways in, and they share one set of repositories and permissions:
 
 The app ID stays `git`, so an upgrade keeps the actions and the stored repositories.
 
+## Screenshots
+
+The website is [apv022.github.io/ritbox](https://apv022.github.io/ritbox/), built from
+[`site/`](site/) with [muhssg](https://github.com/apv022/muhssg). These pages show a sample
+repository, `lantern`, made for the screenshots; they follow your light or dark setting.
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screens/repo-dark.png"><img src="site/assets/screens/repo.png" alt="A repository page: files, clone address, last commit and README"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screens/pull-dark.png"><img src="site/assets/screens/pull.png" alt="A pull request with commits, a review and the diff" width="49%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screens/release-dark.png"><img src="site/assets/screens/release.png" alt="A signed release with its files and SHA-256 sums" width="49%"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screens/phone-repo-dark.png"><img src="site/assets/screens/phone-repo.png" alt="The repository page on a phone" width="24%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screens/phone-pull-dark.png"><img src="site/assets/screens/phone-pull.png" alt="A pull request on a phone" width="24%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/screens/phone-home-dark.png"><img src="site/assets/screens/phone-home.png" alt="Home on a phone" width="24%"></picture></p>
+
+More: [issues](site/assets/screens/issues.png), [an issue](site/assets/screens/issue.png),
+[history](site/assets/screens/commits.png), [home](site/assets/screens/home.png), each with a
+`-dark` version.
+
 ## Who can do what
 
 Visibility and roles are separate. A **public** repository can be read (browse, search,

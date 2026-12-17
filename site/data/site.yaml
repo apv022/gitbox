@@ -1,0 +1,172 @@
+name: Ritbox
+short: your own Git forge
+mark: mark.svg
+footer: A Git forge for a Sol node. Repositories, reviews and signed releases on a machine you own.
+
+nav:
+  - {id: features, label: Features}
+  - {id: screens, label: Screens}
+  - {id: who, label: Who can do what}
+  - {id: start, label: Run it}
+  - {id: status, label: Status}
+
+hero:
+  tag: Sol app
+  eyebrow: Go standard library and the Sol SDK only
+  pre: Your code,
+  grad: on your own forge.
+  lede: "Ritbox is a **Git forge for a Sol node**: repositories, a web browser for them, issues, pull requests with review and merge, protected branches and signed release downloads. No database, no JavaScript, no separate web server."
+  cta:
+    - {label: Run it, href: "#start", primary: true, icon: terminal}
+    - {label: Source on GitHub, href: "https://github.com/apv022/ritbox", icon: github}
+  meta:
+    - {icon: lock, text: Private by default}
+    - {icon: shield, text: ML-DSA-87 signed releases}
+    - {icon: box, text: System Git does the Git}
+  url: home forge · /lantern
+  shot: screens/repo-dark.png
+  alt: A repository page in Ritbox, dark theme
+  phone: screens/phone-pull-dark.png
+
+marquee:
+  - git clone over HTTPS
+  - Issues and comments
+  - Pull requests from forks
+  - Protected main
+  - Immutable tags
+  - Scoped, expiring tokens
+  - Invitations
+  - Activity log
+  - Mirror from GitHub
+  - Backup and verify
+  - Light and dark
+  - 29 Sol actions
+
+stats:
+  kicker: By the numbers
+  title: Small on purpose.
+  lead: "One Go binary that leaves Git formats and transfers to system Git, and only decides who may do what."
+  items:
+    - {n: 29, label: "Sol actions, every write with a dry run"}
+    - {n: 0, suffix: " lines", label: "of JavaScript in the web pages"}
+    - {n: 43, label: "Page loads in the accessibility check, light and dark, with no serious findings"}
+    - {n: 17, label: "Go tests, including a full acceptance run over real Git"}
+
+features:
+  kicker: What it does
+  title: A forge, without the forge's weight.
+  lead: "Everything a small team needs to share code and review it, served from a node you control."
+  items:
+    - icon: lock
+      title: Private unless you say so
+      text: "New repositories are private. A private repository and a missing one give the same answer, so private names never leak."
+      list: ["Public, or members only", "Readers, writers and admins", "Owner is admin everywhere"]
+    - icon: merge
+      title: Pull requests with real review
+      text: "From a branch or a fork, with commits, a diff, approvals and change requests. Merges are computed with `git merge-tree`."
+      list: ["Author can't approve their own", "Merge commit or fast-forward", "Branch moves only if review still matches"]
+    - icon: branch
+      title: Push rules that hold
+      text: "`main` is protected by default. Tags can be created, never moved or deleted. Every pushed object is checked with fsck."
+      list: ["No anonymous pushes", "No force-updates or deletes unless a rule allows", "Only branches and tags take pushes"]
+    - icon: tag
+      title: Releases you can trust
+      text: "Release files live apart from Git. Publishing fixes the tag, commit and files and signs a manifest with the node's ML-DSA-87 key."
+    - icon: users
+      title: Invitations and tokens
+      text: "People join with a one-time invitation. Tokens can be limited to some repositories and to reading, expire, and be revoked on the next request."
+    - icon: mirror
+      title: Move from GitHub or Forgejo
+      text: "Mirror a repository and import its issues, pull requests and releases. The source stays as it is, so GitHub can stay a remote."
+    - icon: archive
+      title: Backup, restore, verify
+      text: "A consistent backup while pushes wait, a restore that verifies before it finishes, and a verify command that runs fsck on everything."
+    - icon: globe
+      title: Two doors, one set of permissions
+      text: "Inside Sol, Ritbox serves its pages in the Sol app UI and your devices are the owner. Optionally, an HTTPS listener serves ordinary browsers and Git clients behind your own domain."
+      wide: true
+
+gallery:
+  kicker: Screens
+  title: A forge that gets out of the way.
+  lead: "A sample project, `lantern`, with three issues, a pull request under review and a signed release. Switch between light and dark, or desktop and phone."
+  url: "home forge · "
+  theme: dark
+  items:
+    - {file: screens/repo.png, dark: screens/repo-dark.png, title: Repository, text: "Files, the clone address, the last commit and the README.", path: /lantern}
+    - {file: screens/pull.png, dark: screens/pull-dark.png, title: Pull request, text: "Compress responses with gzip: description, commits, a review and the diff.", path: /lantern/pulls/4}
+    - {file: screens/release.png, dark: screens/release-dark.png, title: Release, text: "lantern 0.1.0 with its files, their SHA-256 and a signed manifest.", path: "/lantern/release?tag=v0.1.0"}
+    - {file: screens/issues.png, dark: screens/issues-dark.png, title: Issues, text: "Open and closed issues with search.", path: /lantern/issues}
+    - {file: screens/issue.png, dark: screens/issue-dark.png, title: Issue, text: "A feature request with a comment from the owner.", path: /lantern/issues/2}
+    - {file: screens/commits.png, dark: screens/commits-dark.png, title: History, text: "The commit history of main.", path: /lantern/commits}
+    - {file: screens/home.png, dark: screens/home-dark.png, title: Home, text: "Every repository you can read, public and private.", path: /}
+    - {file: screens/phone-repo.png, dark: screens/phone-repo-dark.png, form: phone, title: Repository on a phone, text: "The same pages at 390 px wide."}
+    - {file: screens/phone-pull.png, dark: screens/phone-pull-dark.png, form: phone, title: Pull request on a phone, text: "Review from anywhere."}
+    - {file: screens/phone-home.png, dark: screens/phone-home-dark.png, form: phone, title: Home on a phone, text: "Search and every repository."}
+
+toy: true
+
+flow:
+  kicker: Under the hood
+  title: Git does Git. Ritbox decides who.
+  lead: "System Git keeps charge of refs, objects, packs, clone, fetch and push. Ritbox picks the repository, checks who is asking and applies the policy."
+  steps:
+    - {title: Ask, text: "A request arrives through Sol, or over HTTPS with a user name and token."}
+    - {title: Check, text: "One permission check covers browsing, search, archives and Git."}
+    - {title: Hand off, text: "Bounded Git calls only: no shell, no free paths."}
+    - {title: Guard, text: "A pre-receive policy hook and `receive.fsckObjects` vet every push."}
+    - {title: Record, text: "Pushes, merges, members, tokens and releases go to the activity log."}
+
+quick:
+  kicker: Run it
+  title: Up in a minute.
+  lead: "Needs Go 1.27.5 and Git 2.38 or newer. Under Sol it installs as the app `git`; on its own, `ritbox serve` runs the same web and HTTPS Git."
+  file: ~/ritbox
+  copy: |-
+    make check && make package
+    ./build/ritbox admin -data ./data create -name demo
+    ./build/ritbox serve -data ./data -http 127.0.0.1:8080
+  lines:
+    - {k: cmd, t: "make check && make package"}
+    - {k: cmd, t: "./build/ritbox admin -data ./data create -name demo"}
+    - {k: out, t: '{ "dry_run": false, "name": "demo", "visibility": "private" }'}
+    - {k: cmd, t: "./build/ritbox serve -data ./data -http 127.0.0.1:8080"}
+    - {k: ok, t: "ritbox: web and HTTPS Git on 127.0.0.1:8080 (no public URL set)"}
+    - {k: cmt, t: "or, on a Sol node"}
+    - {k: cmd, t: "sol app install \"$PWD/build\" && sol open git"}
+  checks:
+    - {b: Every write has a dry run., t: "`-n` on admin commands, `--dry-run` on Sol actions."}
+    - {b: Clone from your other devices., t: "Over Solnet, without exposing anything."}
+    - {b: Optional HTTPS front door., t: "Behind your own domain and TLS, when you decide to go live."}
+
+measured:
+  kicker: Moving in
+  title: What comes over from GitHub or Forgejo.
+  lead: "`ritbox admin import` mirrors the repository; `ritbox import-meta` copies the rest. Nothing is pushed back to the source."
+  head: [What, Carried over]
+  rows:
+    - ["Branches, tags, all commits", "Yes, checked with fsck"]
+    - ["Issues and their comments", "Yes, numbers kept"]
+    - ["Pull requests", "Yes, with base, head and merged state"]
+    - ["Releases and their files", "Yes, downloaded, hashed and signed here"]
+    - ["Labels, milestones, line comments", "No"]
+    - ["Webhooks, CI configuration, secrets", "No: CI stays outside"]
+
+status:
+  kicker: Status
+  title: Where it stands.
+  lead: "Tested end to end, including on real Sol daemons. The details are in [TASKS.md](https://github.com/apv022/ritbox/blob/feature/repositories/TASKS.md)."
+  done:
+    - {b: The contribution loop., t: "Issues, pull requests from branches and forks, review, merge, releases."}
+    - {b: Real Git over HTTP., t: "Acceptance test from a hidden private repo to a restored backup."}
+    - {b: Real Sol., t: "Installed as `git` 0.2.0 on Sol beta.9; clone and push over Solnet."}
+    - {b: Moving in., t: "Mirror and metadata import, rehearsed against GitHub."}
+  todo:
+    - {b: "`sol://` remotes from a desktop shell.", t: "Waiting on a Sol command; HTTPS over Solnet works meanwhile."}
+    - {b: CI statuses on pull requests., t: "An outside runner posting results; nothing builds on the forge."}
+    - {b: Rendered Markdown., t: "READMEs and issues show as plain text for now."}
+    - {b: "LFS, SSH, labels and line comments.", t: "Not supported yet."}
+
+cta:
+  title: Own your repositories.
+  text: "Keep GitHub as a remote for as long as you like. Ritbox gives you a forge on your own machine, with nothing to rent and nothing to leak."

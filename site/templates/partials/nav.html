@@ -1,0 +1,12 @@
+{{ $d := .Site.Data.site }}
+<header class="nav" data-nav>
+  <div class="nav-in">
+    <a class="brand" href="{{ relURL "/" }}" aria-label="{{ $d.name }} home">
+      {{ svg $d.mark (dict "class" "brand-mark") }}<span>{{ $d.name }}</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      {{ if .IsHome }}{{ range $d.nav }}<a href="#{{ .id }}">{{ .label }}</a>{{ end }}{{ else }}<a href="{{ relURL "/" }}">Home</a>{{ end }}
+    </nav>
+    <a class="btn btn-sm btn-ghost" href="{{ .Site.Params.repo }}">{{ template "partials/icon.html" "github" }}<span>GitHub</span></a>
+  </div>
+</header>

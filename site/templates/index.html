@@ -1,0 +1,201 @@
+{{ define "main" }}
+{{ $d := .Site.Data.site }}
+<div class="progress" aria-hidden="true"></div>
+
+{{/* ---------- hero ---------- */}}
+{{ with $d.hero }}
+<section class="hero" id="top">
+  <canvas class="hero-canvas" aria-hidden="true" data-hero></canvas>
+  <div class="wrap hero-grid">
+    <div>
+      <a class="eyebrow rv" href="{{ $.Site.Params.repo }}"><b>{{ .tag }}</b>{{ .eyebrow }}<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+      <h1 class="rv" style="--i:1">{{ .pre }} <span class="grad">{{ .grad }}</span>{{ with .post }} {{ . }}{{ end }}</h1>
+      <p class="lede rv" style="--i:2">{{ markdownInline .lede }}</p>
+      <div class="hero-cta rv" style="--i:3">
+        {{ range .cta }}<a class="btn{{ if .primary }} btn-primary{{ end }}" href="{{ .href }}">{{ with .icon }}{{ template "partials/icon.html" . }}{{ end }}<span>{{ .label }}</span>{{ if .primary }}<svg class="ico ico-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>{{ end }}</a>{{ end }}
+      </div>
+      <div class="hero-meta rv" style="--i:4">{{ range .meta }}<span>{{ template "partials/icon.html" .icon }}{{ .text }}</span>{{ end }}</div>
+    </div>
+    <div class="stack rv" style="--i:2" data-tilt>
+      <div class="stack-in">
+        <div class="frame">
+          <div class="frame-bar"><i></i><i></i><i></i><span>{{ .url }}</span></div>
+          {{ img .shot .alt "(max-width: 960px) 100vw, 640px" }}
+        </div>
+        {{ with .phone }}<div class="phone">{{ img . "The same app on a phone" "160px" }}</div>{{ end }}
+      </div>
+    </div>
+  </div>
+</section>
+{{ end }}
+
+{{ with $d.marquee }}
+<div class="marquee" aria-label="At a glance"><div class="marquee-track">
+  {{ range . }}<span>{{ . }}</span>{{ end }}{{ range . }}<span aria-hidden="true">{{ . }}</span>{{ end }}
+</div></div>
+{{ end }}
+
+{{/* ---------- stats ---------- */}}
+{{ with $d.stats }}
+<section class="sec" id="numbers">
+  <div class="wrap">
+    <div class="sec-head rv"><span class="kicker">{{ .kicker }}</span><h2>{{ .title }}</h2>{{ with .lead }}<p>{{ markdownInline . }}</p>{{ end }}</div>
+    <div class="stats">
+      {{ range $i, $s := .items }}<div class="stat rv" style="--i:{{ $i }}"><div class="stat-n">{{ with $s.prefix }}{{ . }}{{ end }}<span data-count="{{ $s.n }}" data-dec="{{ default 0 $s.dec }}">{{ $s.n }}</span>{{ with $s.suffix }}<small>{{ . }}</small>{{ end }}</div><p>{{ markdownInline $s.label }}</p></div>{{ end }}
+    </div>
+  </div>
+</section>
+{{ end }}
+
+{{/* ---------- features ---------- */}}
+{{ with $d.features }}
+<section class="sec" id="features">
+  <div class="wrap">
+    <div class="sec-head rv"><span class="kicker">{{ .kicker }}</span><h2>{{ .title }}</h2>{{ with .lead }}<p>{{ markdownInline . }}</p>{{ end }}</div>
+    <div class="features">
+      {{ range $i, $f := .items }}
+      <article class="card rv{{ if $f.wide }} wide{{ end }}" style="--i:{{ $i }}">
+        <div class="card-ico">{{ template "partials/icon.html" $f.icon }}</div>
+        <h3>{{ $f.title }}</h3>
+        <p>{{ markdownInline $f.text }}</p>
+        {{ with $f.list }}<ul>{{ range . }}<li><span>{{ markdownInline . }}</span></li>{{ end }}</ul>{{ end }}
+      </article>
+      {{ end }}
+    </div>
+  </div>
+</section>
+{{ end }}
+
+{{/* ---------- gallery ---------- */}}
+{{ with $d.gallery }}
+{{ $themes := false }}{{ range .items }}{{ if .dark }}{{ $themes = true }}{{ end }}{{ end }}
+<section class="sec" id="screens">
+  <div class="wrap">
+    <div class="sec-head rv"><span class="kicker">{{ .kicker }}</span><h2>{{ .title }}</h2>{{ with .lead }}<p>{{ markdownInline . }}</p>{{ end }}</div>
+    <div class="gallery rv" data-gallery data-theme="{{ default "dark" .theme }}" data-form="desktop" tabindex="-1">
+      <div class="g-bar">
+        <div class="seg" role="group" aria-label="Screen size">
+          <button type="button" data-set-form="desktop" aria-pressed="true">{{ template "partials/icon.html" "grid" }}Desktop</button>
+          <button type="button" data-set-form="phone" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Phone</button>
+        </div>
+        {{ if $themes }}
+        <div class="seg" role="group" aria-label="Colour theme">
+          <button type="button" data-set-theme="light" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Light</button>
+          <button type="button" data-set-theme="dark" aria-pressed="true"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>Dark</button>
+        </div>
+        {{ end }}
+      </div>
+      <div class="g-stage">
+        <div class="frame-bar"><i></i><i></i><i></i><span data-g-url>{{ .url }}</span></div>
+        <div class="g-view">
+          {{ range $i, $s := .items }}
+          <figure class="g-slide{{ if eq $i 0 }} on{{ end }}" data-form="{{ default "desktop" $s.form }}" data-title="{{ $s.title }}" data-text="{{ $s.text }}" data-path="{{ $s.path }}" style="margin:0">
+            {{ $sizes := "(max-width: 1240px) 100vw, 1200px" }}{{ if eq $s.form "phone" }}{{ $sizes = "300px" }}{{ end }}
+            <button type="button" class="v-light" data-full="{{ ((image $s.file).Resize 2400).URL }}" aria-label="Enlarge: {{ $s.title }}">{{ img $s.file $s.title $sizes }}</button>
+            {{ with $s.dark }}<button type="button" class="v-dark" data-full="{{ ((image .).Resize 2400).URL }}" aria-label="Enlarge: {{ $s.title }} (dark)">{{ img . (printf "%s (dark theme)" $s.title) $sizes }}</button>{{ end }}
+            <figcaption class="sr">{{ $s.title }}: {{ $s.text }}</figcaption>
+          </figure>
+          {{ end }}
+        </div>
+        <div class="g-cap">
+          <div class="g-cap-t" aria-live="polite"><b data-g-title></b><span data-g-text></span></div>
+          <div class="g-nav"><button type="button" data-g-prev aria-label="Previous screenshot">{{ template "partials/icon.html" "chev-l" }}</button><button type="button" data-g-next aria-label="Next screenshot">{{ template "partials/icon.html" "chev-r" }}</button></div>
+        </div>
+        <div class="g-timer" aria-hidden="true"></div>
+      </div>
+      <div class="g-thumbs" role="list" aria-label="All screenshots">
+        {{ range $i, $s := .items }}
+        <button type="button" role="listitem" class="{{ if eq $s.form "phone" }}is-phone{{ end }}{{ if eq $i 0 }} on{{ end }}" data-form="{{ default "desktop" $s.form }}" data-i="{{ $i }}" aria-label="{{ $s.title }}">
+          <img class="v-light" src="{{ ((image $s.file).Resize 480).URL }}" alt="" loading="lazy" width="480" height="300">
+          {{ with $s.dark }}<img class="v-dark" src="{{ ((image .).Resize 480).URL }}" alt="" loading="lazy" width="480" height="300">{{ end }}
+          <span>{{ $s.title }}</span>
+        </button>
+        {{ end }}
+      </div>
+    </div>
+  </div>
+</section>
+{{ end }}
+
+{{ if $d.toy }}{{ template "partials/toy.html" . }}{{ end }}
+
+{{/* ---------- how it works ---------- */}}
+{{ with $d.flow }}
+<section class="sec" id="how">
+  <div class="wrap">
+    <div class="sec-head rv"><span class="kicker">{{ .kicker }}</span><h2>{{ .title }}</h2>{{ with .lead }}<p>{{ markdownInline . }}</p>{{ end }}</div>
+    <div class="flow" data-n="{{ len .steps }}">
+      <div class="step-line" aria-hidden="true"></div>
+      {{ range $i, $s := .steps }}<div class="step rv" style="--i:{{ $i }}"><h3>{{ $s.title }}</h3><p>{{ markdownInline $s.text }}</p></div>{{ end }}
+    </div>
+  </div>
+</section>
+{{ end }}
+
+{{/* ---------- quick start ---------- */}}
+{{ with $d.quick }}
+<section class="sec" id="start">
+  <div class="wrap split">
+    <div class="rv">
+      <span class="kicker">{{ .kicker }}</span>
+      <h2 style="font-size:clamp(2rem,4.4vw,3.3rem);font-weight:800">{{ .title }}</h2>
+      {{ with .lead }}<p style="color:var(--muted);font-size:1.12rem;margin-top:1rem">{{ markdownInline . }}</p>{{ end }}
+      {{ with .checks }}<ul class="checks">{{ range . }}<li>{{ template "partials/icon.html" "check" }}<span><b>{{ .b }}</b> {{ markdownInline .t }}</span></li>{{ end }}</ul>{{ end }}
+    </div>
+    <div class="term rv" style="--i:1" data-term>
+      <div class="frame-bar" style="position:relative"><i></i><i></i><i></i><span>{{ .file }}</span>
+        <button type="button" class="term-copy" data-copy="{{ .copy }}">{{ template "partials/icon.html" "copy" }}<span>Copy</span></button></div>
+<pre>{{ range .lines }}{{ if eq .k "cmd" }}<span class="ln" data-k="cmd"><span class="p">$ </span>{{ .t }}</span>
+{{ else if eq .k "cmt" }}<span class="ln c" data-k="cmt"># {{ .t }}</span>
+{{ else if eq .k "ok" }}<span class="ln g" data-k="out">{{ .t }}</span>
+{{ else }}<span class="ln o" data-k="out">{{ .t }}</span>
+{{ end }}{{ end }}</pre>
+    </div>
+  </div>
+</section>
+{{ end }}
+
+{{/* ---------- measured ---------- */}}
+{{ with $d.measured }}
+<section class="sec" id="measured">
+  <div class="wrap">
+    <div class="sec-head rv"><span class="kicker">{{ .kicker }}</span><h2>{{ .title }}</h2>{{ with .lead }}<p>{{ markdownInline . }}</p>{{ end }}</div>
+    <div class="tbl rv"><table>
+      <thead><tr><th scope="col">{{ index .head 0 }}</th><th scope="col">{{ index .head 1 }}</th></tr></thead>
+      <tbody>{{ range .rows }}<tr><td>{{ markdownInline (index . 0) }}</td><td>{{ markdownInline (index . 1) }}</td></tr>{{ end }}</tbody>
+    </table></div>
+    {{ with .note }}<p class="toy-note rv">{{ markdownInline . }}</p>{{ end }}
+  </div>
+</section>
+{{ end }}
+
+{{/* ---------- status ---------- */}}
+{{ with $d.status }}
+<section class="sec" id="status">
+  <div class="wrap">
+    <div class="sec-head rv"><span class="kicker">{{ .kicker }}</span><h2>{{ .title }}</h2>{{ with .lead }}<p>{{ markdownInline . }}</p>{{ end }}</div>
+    <div class="status">
+      <div class="status-col rv"><h3><i></i>Works today</h3><ul>{{ range .done }}<li>{{ template "partials/icon.html" "check" }}<span><b>{{ .b }}</b> {{ markdownInline .t }}</span></li>{{ end }}</ul></div>
+      <div class="status-col todo rv" style="--i:1"><h3><i></i>Not done yet</h3><ul>{{ range .todo }}<li>{{ template "partials/icon.html" "dot" }}<span><b>{{ .b }}</b> {{ markdownInline .t }}</span></li>{{ end }}</ul></div>
+    </div>
+  </div>
+</section>
+{{ end }}
+
+{{/* ---------- cta ---------- */}}
+{{ with $d.cta }}
+<section class="sec" style="padding-bottom:0">
+  <div class="wrap">
+    <div class="cta rv">
+      {{ svg $d.mark (dict "class" "cta-mark") }}
+      <h2>{{ .title }}</h2>
+      <p>{{ markdownInline .text }}</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="{{ $.Site.Params.repo }}">{{ template "partials/icon.html" "github" }}<span>Read the code</span></a>
+        <a class="btn" href="#start">{{ template "partials/icon.html" "terminal" }}<span>Quick start</span></a>
+      </div>
+    </div>
+  </div>
+</section>
+{{ end }}
+{{ end }}

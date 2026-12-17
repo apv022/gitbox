@@ -1,0 +1,20 @@
+# The Ritbox website, built with muhssg (https://github.com/apv022/muhssg).
+# Build: muhssg build --root site     Preview: muhssg serve --root site
+title: Ritbox
+baseURL: https://apv022.github.io/ritbox/
+language: en
+description: A Git forge for a Sol node. Repositories, code browsing, issues, pull requests with review and merge, protected branches and signed releases. Go standard library only, no database, no JavaScript.
+output: dist
+
+favicon:
+  source: favicon.png
+  svg: favicon.svg
+  background: "#0d1117"
+  themeColor: "#0a0d12"
+
+images:
+  widths: [480, 800, 1200, 1600]
+
+params:
+  repo: https://github.com/apv022/ritbox
+  branch: feature/repositories

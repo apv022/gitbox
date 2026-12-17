@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="{{ .Site.Language }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>{{ if .IsHome }}{{ .Site.Title }}: {{ .Site.Data.site.short }}{{ else }}{{ fullTitle . }}{{ end }}</title>
+{{ seo . }}
+{{- favicons }}
+<script>document.documentElement.classList.add("js")</script>
+{{ css "site.css" }}
+{{ js "site.ts" }}
+{{ js "hero.ts" }}
+</head>
+<body class="kind-{{ .Kind }}">
+<a class="skip" href="#main">Skip to content</a>
+{{ template "partials/nav.html" . }}
+<main id="main">
+{{ block "main" . }}{{ end }}
+</main>
+{{ template "partials/footer.html" . }}
+</body>
+</html>

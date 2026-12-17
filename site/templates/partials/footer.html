@@ -1,0 +1,16 @@
+{{ $d := .Site.Data.site }}
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      {{ svg $d.mark (dict "class" "brand-mark") }}
+      <div><strong>{{ $d.name }}</strong><p>{{ $d.footer }}</p></div>
+    </div>
+    <nav class="foot-links" aria-label="Project">
+      <a href="{{ .Site.Params.repo }}">Source</a>
+      <a href="{{ .Site.Params.repo }}#readme">README</a>
+      <a href="{{ .Site.Params.repo }}/blob/{{ .Site.Params.branch }}/TASKS.md">Roadmap</a>
+      <a href="https://github.com/apv022/sol">Sol</a>
+    </nav>
+  </div>
+  <p class="wrap foot-small">Made by <a href="https://apv.cool">APV</a>. This page is built with <a href="https://apv022.github.io/muhssg/">muhssg</a> and works with JavaScript turned off.</p>
+</footer>

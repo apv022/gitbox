@@ -88,3 +88,12 @@ operations steps; this file keeps status and open work.
 
 The default branch is still `feature/repositories`; rename it to `main` (APV's call: a repo
 setting).
+
+## Website
+
+`site/` is the project website (muhssg; screenshots in `site/assets/screens/`, also used by
+README.md). `.github/workflows/pages.yml` builds it on pushes that touch `site/` and deploys
+it to https://apv022.github.io/ritbox/. Open: the owner turns on Settings > Pages > Source:
+GitHub Actions (a repo setting), then re-runs the Pages workflow. If the default branch is
+renamed to `main`, change the branch in `pages.yml` and the `branch` param in
+`site/muhssg.yaml`. Retake the screenshots when the pages change.

@@ -1,0 +1,34 @@
+:root{
+  color-scheme:dark;
+  --bg:#0a0d12; --bg-2:#11161d; --chip:rgb(255 255 255 / .04);
+  --line:rgb(108 182 255 / .14); --line-strong:rgb(255 255 255 / .2);
+  --fg:#e6edf3; --muted:#9da7b3; --dim:#6e7781;
+  --accent:#6cb6ff; --accent-2:#3fb950; --accent-ink:#061322; --link:#8cc8ff;
+  --ok:#3fb950; --warn:#ff8c00;
+  --glow:rgb(108 182 255 / .18); --glow-2:rgb(63 185 80 / .08);
+  --term-bg:#070a0e;
+  --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,Roboto,"Helvetica Neue",sans-serif;
+  --font-display:var(--font-body);
+  --font-mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;
+}
+.hero h1 .grad{background-image:linear-gradient(100deg,#e6edf3 0%,#6cb6ff 45%,#3fb950 90%)}
+
+/* ---- who can do what ---- */
+.perm{display:grid;grid-template-columns:minmax(0,1fr);gap:1.2rem}
+.perm-roles{display:flex;flex-wrap:wrap;gap:.5rem}
+.perm-roles button{display:inline-flex;align-items:center;gap:.5rem;border:1px solid var(--line);background:var(--chip);color:var(--muted);
+  border-radius:999px;padding:.55rem 1rem;font:600 .92rem/1 var(--font-body);cursor:pointer;transition:all .2s}
+.perm-roles button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:transparent;box-shadow:0 8px 30px -10px var(--accent)}
+.perm-roles .av{width:1.5rem;height:1.5rem;border-radius:50%;display:grid;place-items:center;font-size:.7rem;background:rgb(255 255 255 / .1)}
+.perm-desc{color:var(--muted);font-size:.95rem;min-height:1.6em}
+.perm-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));gap:.7rem}
+.perm-item{display:grid;grid-template-columns:auto 1fr;gap:.2rem .9rem;align-items:start;padding:1rem 1.1rem;border-radius:.9rem;border:1px solid var(--line);
+  background:color-mix(in oklab,var(--bg-2) 70%,transparent);transition:border-color .3s,background .3s}
+.perm-item code{grid-column:2;font-size:.78rem;color:var(--dim);background:none;border:0;padding:0}
+.perm-item b{font-weight:600}
+.perm-item p{grid-column:2;color:var(--muted);font-size:.88rem}
+.perm-badge{grid-row:span 3;width:2rem;height:2rem;border-radius:.6rem;display:grid;place-items:center;font-weight:800;font-size:1rem;transition:transform .35s cubic-bezier(.2,.8,.2,1),background .3s,color .3s}
+.perm-item[data-ok=yes]{border-color:rgb(63 185 80 / .35)}
+.perm-item[data-ok=yes] .perm-badge{background:rgb(63 185 80 / .15);color:#3fb950}
+.perm-item[data-ok=no] .perm-badge{background:rgb(255 123 114 / .13);color:#ff7b72}
+.perm-item.flip .perm-badge{transform:rotateY(180deg) scale(.6)}
