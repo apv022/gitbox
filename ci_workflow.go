@@ -32,8 +32,17 @@ func parseCIWorkflow(b []byte) (ciWorkflow, error) {
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
-	if d.Decode(&spec) != nil || d.Decode(new(any)) != io.EOF || spec.Version != 1 || len(spec.Steps) == 0 || len(spec.Steps) > 8 {
+	if d.Decode(&spec) != nil || d.Decode(new(any)) != io.EOF || len(spec.Steps) == 0 || len(spec.Steps) > 8 {
 		return ciWorkflow{}, fail("bad_request", "invalid workflow version, format or step count")
+	}
+	if spec.Version == 2 && len(spec.Steps) == 1 {
+		step := spec.Steps[0]
+		if step.Kind == "go-compile" && step.Path == "package.go" && ciSHA256.MatchString(step.SHA256) {
+			return spec, nil
+		}
+	}
+	if spec.Version != 1 {
+		return ciWorkflow{}, fail("bad_request", "unsupported workflow version or build step")
 	}
 	seen := map[string]bool{}
 	for _, s := range spec.Steps {
@@ -60,8 +69,30 @@ func loadCIWorkflow(ctx context.Context, dir, commit string) (ciWorkflow, string
 				break
 			}
 			spec, err := parseCIWorkflow(b)
+			if err == nil && spec.Version == 2 {
+				_, err = compileSource(ctx, dir, commit, spec.Steps[0])
+			}
 			return spec, ciDigest(string(b)), err
 		}
 	}
 	return ciWorkflow{}, "", fail("bad_request", "workflow must be a bounded regular file")
+}
+
+// Read an object from a fixed tree, never follow a checkout symlink or a filter.
+func compileSource(ctx context.Context, dir, commit string, step ciStep) ([]byte, error) {
+	const limit = 64 << 10
+	entries, err := tree(ctx, dir, commit, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if e.Path == step.Path && (e.Mode == "100644" || e.Mode == "100755") && e.Size > 0 && e.Size <= limit {
+			b, cut, err := blob(ctx, dir, commit, step.Path, limit)
+			if err == nil && !cut && int64(len(b)) == e.Size && ciDigest(string(b)) == step.SHA256 {
+				return b, nil
+			}
+			break
+		}
+	}
+	return nil, fail("bad_request", "compile input must be a matching regular file of 1 to 65536 bytes")
 }

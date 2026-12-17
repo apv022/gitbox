@@ -40,13 +40,13 @@ This endpoint is separate from Sol's custom Git transport and the public raw-fil
 A local owner can use `ritbox admin -data DIR ci-enroll -name REPO` to issue a
 repository-scoped one-hour runner token, and `ci-revoke` to cancel active leases
 and revoke it. The enrollment output is secret. A queued commit must contain
-`.gitbox/workflow.json` as a regular file, with version 1 and one to eight
+`.gitbox/workflow.json` as a regular file, with version 1 supporting one to eight
 `verify-sha256` steps. Each step has a canonical relative `path` and a
 lowercase hex `sha256`. Shell commands, arbitrary step kinds, network and
 secret declarations are not part of this format. A result must match both the
 full commit and workflow digest of the claimed job.
 
-Only the deterministic fixture runs this recipe today. The private runner
+Version 1 is an integrity fixture only. The private runner
 HTTP handler is not mounted in the forge and no repository code runs on the
 forge host. An owner can opt into protected pull-request checks with the
 `git.ci.require` action. While enabled, protected branches refuse direct pushes
@@ -54,6 +54,37 @@ and the reviewed head must have a successful latest run for its exact commit
 from the still-enrolled runner. Manual check metadata cannot satisfy the rule.
 Do not enable this on a live repo before an isolated runner and private
 transport are available; otherwise protected merges stay blocked.
+
+### Disposable compiler rehearsal
+
+Version 2 accepts exactly one `go-compile` step with `path` set to `package.go`
+and `sha256` set to the digest of that regular file (1–65,536 bytes). The
+worker compiles an import-free Go file to an object and discards it. There is
+no linking, execution of the object, module resolution or repository shell.
+The repository cannot select the compiler image or arguments.
+
+On a disposable Linux worker with a trusted static Go compiler and rootless
+Docker using its default seccomp profile, run this synthetic test only.
+
+```sh
+set -eu
+image=$(tar -C "$(go env GOTOOLDIR)" -cf - compile | docker import -)
+test -n "$image"
+GITBOX_TEST_COMPILER="$image" go test -race -count=1 -v -run '^TestMirrorAndMetadataImport$/^IsolatedBuild$' .
+```
+
+The test restores a mirror, detaches the copy, opens a PR and uses the private
+handler in memory. A read-only bare clone supplies the pinned source over
+stdin to a separate `gitbox-compile` process. It starts a non-root container
+with no host mounts, no external network, a read-only root and a 16 MiB
+scratch filesystem. Only the exit status returns. A syntax error must block
+merge and a reviewed fix must merge and match the pinned raw download.
+
+The adapter limits CPU time, data segment, process count and file size.
+Its 30-second timeout bounds the Docker client only. Use the rehearsal on
+synthetic input only until a worker supervisor enforces aggregate cgroup
+limits, cancellation and cleanup on worker death. There is no live runner
+service. Ordinary tests omit this rehearsal unless the image ID is set.
 
 ## Rehearse a metadata migration
 
@@ -158,7 +189,7 @@ it.
 
 **CI boundary.** Gitbox never runs builds or user-supplied hooks; its only hook is its own
 policy check. A CI runner on another machine clones with a read-only token limited to the
-repositories it builds. Reporting results back to pull requests is not built yet.
+repositories it builds. Only the rehearsal uses the private claim and result protocol.
 
 ## Run it
 
@@ -235,7 +266,7 @@ you like. A mirror refuses pushes until an admin detaches it
 | Pull requests | Yes, with base, head and merged state; conversation comments only |
 | Releases and their files | Yes, files downloaded and hashed; published ones are signed here |
 | Labels, milestones, assignees, reactions | No |
-| Line comments on diffs, review verdicts | No |
+| Line comments on diffs, review verdicts | GitHub review history only, without approval authority |
 | Accounts, permissions, branch protection | No: invite people and set rules here |
 | Webhooks, CI configuration and logs, deploy keys, secrets | No: CI stays outside (see above) |
 | Git LFS objects | No automatic transfer: pointer files are kept; migrate objects separately |

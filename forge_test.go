@@ -811,6 +811,9 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 	if _, body := auth.get("/imp/release/download?tag=v1&name=tool.bin"); body != "tool" {
 		t.Fatalf("wrong restored asset: %q", body)
 	}
+	if image := os.Getenv("GITBOX_TEST_COMPILER"); image != "" {
+		t.Run("IsolatedBuild", func(t *testing.T) { rehearseBuild(t, restored, auth, image, base) })
+	}
 	if got, err := allRefs(ctx, src); err != nil || !maps.Equal(got, sourceRefs) {
 		t.Fatalf("source refs changed: %v %v", got, err)
 	}
