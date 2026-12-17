@@ -20,6 +20,7 @@ operations steps; this file keeps status and open work.
   public repositories only, agents never push. Smart HTTP for ordinary Git clients
   (`githttp.go`) with Basic user:token or a session. Pushes go through a pre-receive policy
   hook plus `receive.fsckObjects`, `denyNonFastForwards`, `denyDeletes`.
+- **Git LFS.** Basic HTTPS batch/read/write, scoped transfer tickets, digest-verified immutable storage, and real Git LFS private/public and restored transfer tests. No new runtime dependency.
 - **Forge.** Private by default; visibility apart from owner/admin, writer, reader; invites,
   scoped and expiring tokens, sessions with CSRF, account disable, Sol person links, activity
   log. Browse, search, archives and Git use one permission check, and private and missing
@@ -79,7 +80,7 @@ operations steps; this file keeps status and open work.
 - Forgejo metadata import against a live Forgejo (the cloud test host cannot reach Codeberg;
   the Forgejo code path is the GitHub one with Forgejo field names) and a repository with real
   issues and releases.
-- Git LFS (not supported: pointers stay in Git), SSH, labels and line comments.
+- Extend Git LFS beyond bounded Basic HTTPS storage: support reviewed LFS import, quotas/retention policy, and file locking if needed. SSH, issue labels and line comments remain open.
 - Expand the safe Markdown subset only if needed; README Markdown and issue text now render headings, paragraphs, lists, and fenced code without raw HTML or external loads.
 - Before going live (APV's call, separately): staging hostname, TLS, then a reversible move of
   one small repository; keep Forgejo and GitHub until restores and write controls hold there.

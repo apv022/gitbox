@@ -142,6 +142,9 @@ func (f *Forge) publicHandler() http.Handler {
 		if f.rawFile(w, r) {
 			return
 		}
+		if f.serveLFS(w, r) {
+			return
+		}
 		p, basic, err := f.webPrincipal(r)
 		if m := gitPath.FindStringSubmatch(r.URL.Path); m != nil {
 			if err != nil {

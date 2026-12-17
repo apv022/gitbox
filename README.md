@@ -20,6 +20,20 @@ There are two ways in, and they share one set of repositories and permissions:
 
 The app ID stays `git`, so an upgrade keeps the actions and the stored repositories.
 
+## Git LFS over HTTPS
+
+Set the forge's public URL to its HTTPS origin and use a current Git LFS client.
+After `git lfs install`, track large files and push or pull normally using the same
+repo-scoped username/token as Git. Private files need read access, and uploads need
+write access; an explicitly public repo's LFS objects are public to readers who know
+their digest. Don't upload confidential objects to a public repo, even before pushing the pointer.
+
+Basic transfers verify the object byte count and SHA-256 before storing immutable bytes.
+Limits: 32 MiB per object, 512 MiB and 4,096 objects per repository, 100 objects per
+batch. Backup and restore include stored objects. LFS file locking, ref reachability
+checks, automatic garbage collection, and GitHub LFS import are not supported yet.
+This endpoint is separate from Sol's custom Git transport and the public raw-file route.
+
 ## CI protocol rehearsal
 
 A local owner can use `ritbox admin -data DIR ci-enroll -name REPO` to issue a
@@ -223,7 +237,7 @@ you like. A mirror refuses pushes until an admin detaches it
 | Line comments on diffs, review verdicts | No |
 | Accounts, permissions, branch protection | No: invite people and set rules here |
 | Webhooks, CI configuration and logs, deploy keys, secrets | No: CI stays outside (see above) |
-| Git LFS objects | No: pointer files are kept; fetch the objects from the source |
+| Git LFS objects | No automatic transfer: pointer files are kept; migrate objects separately |
 | Wiki | Mirror it as its own repository |
 
 ## Backup, restore, upgrade, rollback

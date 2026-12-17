@@ -254,7 +254,8 @@ type Forge struct {
 
 	// writes is held for reading by every Git write and for writing by a backup, so a backup
 	// sees a consistent set of repositories.
-	writes sync.RWMutex
+	writes     sync.RWMutex
+	lfsUploads sync.Mutex
 
 	smu      sync.Mutex
 	sessions map[string]*session
