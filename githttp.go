@@ -82,6 +82,8 @@ func (f *Forge) serveGitHTTP(w http.ResponseWriter, r *http.Request, p principal
 		env = append(env, "GIT_PROTOCOL="+v)
 	}
 	if service == "receive-pack" {
+		f.writes.RLock()
+		defer f.writes.RUnlock()
 		c, e := f.receiveArgs(p, repo, role)
 		cfg, env = c, append(env, e...)
 	}
@@ -113,8 +115,6 @@ func (f *Forge) serveGitHTTP(w http.ResponseWriter, r *http.Request, p principal
 	w.Header().Set("Content-Type", "application/x-git-"+service+"-result")
 	var before map[string]string
 	if service == "receive-pack" {
-		f.writes.RLock()
-		defer f.writes.RUnlock()
 		before, _ = allRefs(r.Context(), dir)
 	}
 	if err := runService(r.Context(), w, body, dir, service, cfg, env, false); err != nil {

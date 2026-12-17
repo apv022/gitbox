@@ -49,6 +49,12 @@ func (f *Forge) receiveArgs(p principal, repo string, role Role) (cfg []string, 
 	f.view(func(st *state) {
 		m := st.meta(repo)
 		pol = pushPolicy{Actor: p.name(), Admin: role >= RoleAdmin, Protected: m.Protected, Mirror: m.Mirror != ""}
+		if m.RequireCI {
+			pol.Protected = append([]Protection(nil), m.Protected...)
+			for i := range pol.Protected {
+				pol.Protected[i].Push = "nobody"
+			}
+		}
 	})
 	b, _ := json.Marshal(pol)
 	cfg = []string{"-c", "core.hooksPath=" + f.hooksDir(), "-c", "receive.fsckObjects=true",

@@ -405,6 +405,13 @@ func (f *Forge) checkMerge(ctx context.Context, repo string, i Issue) mergeState
 	case ms.Approvals < ms.Needed:
 		ms.Blocked = fmt.Sprintf("needs %d approving review(s) from writers on the latest commit", ms.Needed)
 	}
+	if ms.Blocked == "" {
+		f.view(func(st *state) {
+			if ciRequired(st, repo, i.Pull.Base) && !trustedHeadCheck(st, repo, i.Pull.HeadSHA, f.now()) {
+				ms.Blocked = "needs trusted CI for the current head"
+			}
+		})
+	}
 	if err != nil {
 		return ms
 	}
@@ -467,8 +474,8 @@ func (f *Forge) merge(ctx context.Context, p principal, repo string, n int, meth
 	if dry {
 		return "", nil
 	}
-	f.writes.RLock()
-	defer f.writes.RUnlock()
+	f.writes.Lock()
+	defer f.writes.Unlock()
 	if newID == "" {
 		treeID, conflicts, err := mergeTree(ctx, dir, ms.BaseSHA, i.Pull.HeadSHA)
 		if err != nil || len(conflicts) > 0 {
@@ -481,8 +488,28 @@ func (f *Forge) merge(ctx context.Context, p principal, repo string, n int, meth
 			return "", err
 		}
 	}
-	if err := updateRef(ctx, dir, "refs/heads/"+i.Pull.Base, newID, ms.BaseSHA, fmt.Sprintf("ritbox: merge #%d by %s", n, p.name())); err != nil {
-		return "", fail("conflict", "%s moved while merging; try again", i.Pull.Base)
+	// Hold state stable across the final policy check and ref CAS. The exclusive
+	// writes lock also keeps a concurrent network push from replacing the head.
+	f.view(func(st *state) {
+		if ciRequired(st, repo, i.Pull.Base) {
+			hdir, e := f.repoDir(i.Pull.HeadRepo)
+			if e != nil {
+				err = fail("conflict", "pull head no longer exists")
+				return
+			}
+			current, e := resolve(ctx, hdir, "refs/heads/"+i.Pull.Head)
+			if e != nil || current != i.Pull.HeadSHA || !trustedHeadCheck(st, repo, current, f.now()) {
+				err = fail("conflict", "needs trusted CI for the current head")
+				return
+			}
+		}
+		err = updateRef(ctx, dir, "refs/heads/"+i.Pull.Base, newID, ms.BaseSHA, fmt.Sprintf("ritbox: merge #%d by %s", n, p.name()))
+		if err != nil {
+			err = fail("conflict", "%s moved while merging; try again", i.Pull.Base)
+		}
+	})
+	if err != nil {
+		return "", err
 	}
 	err = f.update(func(st *state) error {
 		x := findIssue(st, repo, n)

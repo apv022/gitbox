@@ -115,6 +115,26 @@
    "effect": "write"
   },
   {
+   "name": "git.ci.require",
+   "description": "Owner-only: require active trusted CI on protected pull merges",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "enabled"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
    "name": "git.ci.cancel",
    "description": "Cancel a queued or in-progress workflow",
    "input": {

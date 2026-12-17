@@ -32,9 +32,13 @@ secret declarations are not part of this format. A result must match both the
 full commit and workflow digest of the claimed job.
 
 Only the deterministic fixture runs this recipe today. The private runner
-HTTP handler is not mounted in the forge, no repository code runs on the
-forge host, and CI results do not count as required merge checks. An isolated
-runner and a private transport are prerequisites for enabling that path.
+HTTP handler is not mounted in the forge and no repository code runs on the
+forge host. An owner can opt into protected pull-request checks with the
+`git.ci.require` action. While enabled, protected branches refuse direct pushes
+and the reviewed head must have a successful latest run for its exact commit
+from the still-enrolled runner. Manual check metadata cannot satisfy the rule.
+Do not enable this on a live repo before an isolated runner and private
+transport are available; otherwise protected merges stay blocked.
 
 ## Rehearse a metadata migration
 

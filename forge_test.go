@@ -190,6 +190,12 @@ func TestAcceptance(t *testing.T) {
 	}
 	seed := s.clone(own, "demo")
 	first := commitFile(t, s, seed, "README.md", "# Demo\n", "first")
+	if err := os.MkdirAll(filepath.Join(seed, ".gitbox"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	recipe := `{"version":1,"steps":[{"kind":"verify-sha256","path":"README.md","sha256":"` + ciDigest("# Demo\n") + `"}]}`
+	first = commitFile(t, s, seed, ciSpecPath, recipe, "test workflow")
+
 	s.must(own, seed, "push", "--quiet", "origin", "main")
 
 	// Private means invisible: anonymous and outsiders get the same answer as for nothing.
@@ -291,6 +297,70 @@ func TestAcceptance(t *testing.T) {
 	if code, _, body := ob.post("/demo/pulls/1", "/demo/pulls/1/review", url.Values{"verdict": {"approve"}, "body": {"Looks good."}}); code != http.StatusSeeOther {
 		t.Fatalf("review: %d\n%s", code, body)
 	}
+	// An owner opt-in must reject manual check metadata and direct pushes.
+	if err := f.setRequiredCI(reporter, "demo", true, true); err != nil || f.repoMeta("demo").RequireCI {
+		t.Fatalf("CI rule dry run: %v", err)
+	}
+	if err := f.setRequiredCI(principal{Owner: true, Agent: true, Via: "sol-action"}, "demo", true, false); errCode(err) != "forbidden" {
+		t.Fatalf("agent changed CI rule: %v", err)
+	}
+	if err := f.setRequiredCI(reporter, "demo", true, false); err != nil {
+		t.Fatal(err)
+	}
+	s.mustFail(own, wc, "branch is protected", "push", "origin", "HEAD:refs/heads/main")
+	mergeBlocked := func() {
+		t.Helper()
+		if _, err := f.merge(ctx, owner(), "demo", 1, "fast-forward", false); errCode(err) != "conflict" {
+			t.Fatalf("unchecked merge: %v", err)
+		}
+		if got := refsOf(t, f, "demo")["refs/heads/main"]; got != first {
+			t.Fatalf("unchecked merge moved main: %q", got)
+		}
+	}
+	mergeBlocked()
+	token, err := f.ciGrant(owner(), "demo", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(id, head, result string) {
+		t.Helper()
+		if err := f.ciEnqueue(ctx, reporter, "demo", id, head, false); err != nil {
+			t.Fatal(err)
+		}
+		job, err := f.ciWorker("demo", id, token, "claim", "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if head == topic {
+			if _, err := f.ciWorker("demo", id, token, "success", "", first, job.Workflow); errCode(err) != "conflict" {
+				t.Fatalf("wrong head accepted: %v", err)
+			}
+		}
+		if _, err := f.ciWorker("demo", id, token, result, "", head, job.Workflow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("old", first, "success")
+	run("failed", topic, "failure")
+	mergeBlocked()
+	run("passed", topic, "success")
+	if err := f.ciEnqueue(ctx, reporter, "demo", "cancel", topic, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ciCancel(reporter, "demo", "cancel", false); err != nil {
+		t.Fatal(err)
+	}
+	mergeBlocked()
+	run("revoked", topic, "success")
+	if err := f.ciRevoke(owner(), "demo", false); err != nil {
+		t.Fatal(err)
+	}
+	mergeBlocked()
+	token, err = f.ciGrant(owner(), "demo", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run("current", topic, "success")
 	if code, _, body := ob.post("/demo/pulls/1", "/demo/pulls/1/merge", url.Values{"method": {"merge"}}); code != http.StatusSeeOther {
 		t.Fatalf("merge: %d\n%s", code, body)
 	}

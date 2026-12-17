@@ -17,6 +17,7 @@ const ciMaxLog = 4096
 const ciTTL = 15 * time.Minute
 
 type ciJob struct {
+	Sequence uint64     `json:"sequence,omitempty"`
 	ID       string     `json:"id"`
 	Commit   string     `json:"commit"`
 	Status   string     `json:"status"`
@@ -31,6 +32,7 @@ type ciRunner struct {
 	Expires time.Time `json:"expires"`
 }
 type ciRepo struct {
+	Next   uint64           `json:"next,omitempty"`
 	Jobs   map[string]ciJob `json:"jobs"`
 	Runner ciRunner         `json:"runner"`
 }
@@ -140,7 +142,8 @@ func (f *Forge) ciEnqueue(ctx context.Context, p principal, repo, id, commit str
 		if len(r.Jobs) >= ciMaxJobs {
 			return fail("conflict", "repository queue full")
 		}
-		r.Jobs[id] = ciJob{ID: id, Commit: commit, Status: "queued", Workflow: digest, Spec: spec}
+		r.Next++
+		r.Jobs[id] = ciJob{Sequence: r.Next, ID: id, Commit: commit, Status: "queued", Workflow: digest, Spec: spec}
 		return nil
 	})
 }
@@ -245,4 +248,55 @@ func (f *Forge) ciStatus(p principal, repo, id string) (ciJob, error) {
 func ciDigest(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
+}
+
+// setRequiredCI is explicit, owner-only and never enabled by import or runner enrollment.
+func (f *Forge) setRequiredCI(p principal, repo string, enable, dry bool) error {
+	if _, err := f.ciOwner(p, repo); err != nil || dry {
+		return err
+	}
+	f.writes.Lock()
+	defer f.writes.Unlock()
+	if err := f.update(func(st *state) error {
+		m := f.ensureMeta(st, repo)
+		if enable && len(m.Protected) == 0 {
+			return fail("conflict", "protect a branch before requiring CI")
+		}
+		m.RequireCI = enable
+		return nil
+	}); err != nil {
+		return err
+	}
+	event := "off"
+	if enable {
+		event = "on"
+	}
+	f.audit(p, "ci.require", repo, event)
+	return nil
+}
+
+func ciRequired(st *state, repo, branch string) bool {
+	m := st.meta(repo)
+	_, protected := m.protected(branch)
+	return m.RequireCI && protected
+}
+
+// trustedHeadCheck accepts only the latest job for this exact commit, from the
+// still-enrolled runner. Manual status metadata is intentionally not consulted.
+func trustedHeadCheck(st *state, repo, head string, now time.Time) bool {
+	var all map[string]ciRepo
+	if json.Unmarshal(st.Extra[ciKey], &all) != nil {
+		return false
+	}
+	r := all[repo]
+	if r.Runner.Hash == "" || !now.Before(r.Runner.Expires) {
+		return false
+	}
+	var latest ciJob
+	for _, j := range r.Jobs {
+		if j.Commit == head && j.Sequence > latest.Sequence {
+			latest = j
+		}
+	}
+	return latest.Status == "success" && latest.Workflow != "" && latest.Holder == r.Runner.Hash
 }
