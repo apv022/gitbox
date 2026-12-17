@@ -32,26 +32,27 @@ type metaSource struct {
 }
 
 type metaReport struct {
-	DryRun       bool     `json:"dry_run,omitempty"`
-	Ready        bool     `json:"ready"`
-	Source       string   `json:"source"`
-	Issues       int      `json:"issues"`
-	Pulls        int      `json:"pull_requests"`
-	PullHeads    int      `json:"pull_heads_present"`
-	Comments     int      `json:"comments"`
-	Releases     int      `json:"releases"`
-	Assets       int      `json:"release_files"`
-	AssetBytes   int64    `json:"release_bytes"`
-	Skipped      []string `json:"skipped,omitempty"`
-	NotCarried   []string `json:"not_carried"`
-	TruncatedAt  int      `json:"truncated_at,omitempty"`
-	CommentsNote string   `json:"comments_note,omitempty"`
+	DryRun            bool     `json:"dry_run,omitempty"`
+	Ready             bool     `json:"ready"`
+	Source            string   `json:"source"`
+	Issues            int      `json:"issues"`
+	Pulls             int      `json:"pull_requests"`
+	PullHeads         int      `json:"pull_heads_present"`
+	HistoricalReviews int      `json:"historical_reviews"`
+	Comments          int      `json:"comments"`
+	Releases          int      `json:"releases"`
+	Assets            int      `json:"release_files"`
+	AssetBytes        int64    `json:"release_bytes"`
+	Skipped           []string `json:"skipped,omitempty"`
+	NotCarried        []string `json:"not_carried"`
+	TruncatedAt       int      `json:"truncated_at,omitempty"`
+	CommentsNote      string   `json:"comments_note,omitempty"`
 }
 
 // notCarried is what no import here brings over, said once in every report.
 var notCarried = []string{
 	"labels, milestones, assignees, reactions and projects",
-	"line comments on diffs and review verdicts (pull request conversation comments are copied)",
+	"line comments on diffs and non-GitHub review records; historical GitHub reviews never count as local approval",
 	"accounts: authors are kept as source:login text, with no Ritbox account",
 	"webhooks, CI runs and their logs, deploy keys, secrets and branch protection; tracked workflow files remain Git data",
 	"Git LFS objects (pointer files stay in Git; fetch the objects from the source separately)",
@@ -89,6 +90,15 @@ type apiPull struct {
 		Ref string `json:"ref"`
 		SHA string `json:"sha"`
 	} `json:"head"`
+}
+
+type apiReview struct {
+	ID        int64     `json:"id"`
+	State     string    `json:"state"`
+	Body      string    `json:"body"`
+	Commit    string    `json:"commit_id"`
+	User      apiUser   `json:"user"`
+	Submitted time.Time `json:"submitted_at"`
 }
 
 type apiComment struct {
@@ -219,6 +229,12 @@ func (f *Forge) importMeta(ctx context.Context, p principal, repo string, src me
 			}
 			if _, e := resolve(ctx, dir, pullRef(it.Number)); e != nil {
 				rep.Skipped = append(rep.Skipped, fmt.Sprintf("pull request #%d: mirrored head missing", it.Number))
+			}
+			if src.Kind == "github" {
+				var warnings []string
+				pl.HistoricalReviews, warnings = c.historicalReviews(ctx, it.Number, 500-rep.HistoricalReviews)
+				rep.HistoricalReviews += len(pl.HistoricalReviews)
+				rep.Skipped = append(rep.Skipped, warnings...)
 			}
 			is.Pull = pl
 			rep.Pulls++
@@ -417,4 +433,55 @@ func (c *metaClient) get(ctx context.Context, p string, v any) error {
 		return fmt.Errorf("%s answered %s: %s", strings.SplitN(p, "?", 2)[0], resp.Status, strings.TrimSpace(string(b)))
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(v)
+}
+
+// historicalReviews reads bounded GitHub review pages without transferring authority.
+func (c *metaClient) historicalReviews(ctx context.Context, num, budget int) ([]HistoricalReview, []string) {
+	var reviews []HistoricalReview
+	var warnings []string
+	seen := map[int64]bool{}
+	warn := func(why string) { warnings = append(warnings, fmt.Sprintf("reviews of #%d: %s", num, why)) }
+	if budget <= 0 {
+		warn("repository review budget reached")
+		return reviews, warnings
+	}
+	for page := 1; page <= 5; page++ {
+		var batch []apiReview
+		if err := c.get(ctx, fmt.Sprintf("/repos/%s/pulls/%d/reviews?per_page=100&page=%d", c.repo, num, page), &batch); err != nil {
+			warn(err.Error())
+			break
+		}
+		if len(batch) > 100 {
+			warn("oversized review page")
+			break
+		}
+		for _, r := range batch {
+			state := strings.ToUpper(r.State)
+			switch state {
+			case "PENDING": // Unsubmitted source drafts are not review history.
+				continue
+			case "APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED":
+			default:
+				warn("unsupported review state")
+				continue
+			}
+			if r.ID <= 0 || seen[r.ID] || r.Submitted.IsZero() || !fullCommit.MatchString(r.Commit) {
+				warn("invalid, duplicate, or unpinned source review")
+				continue
+			}
+			if len(reviews) >= budget {
+				warn("repository review budget reached")
+				return reviews, warnings
+			}
+			seen[r.ID] = true
+			reviews = append(reviews, HistoricalReview{ID: r.ID, Author: "github:" + clip(cmp(r.User.Login, "deleted"), 80), State: state, Body: clip(r.Body, 2048), Commit: r.Commit, Created: r.Submitted.UTC()})
+		}
+		if len(batch) < 100 {
+			break
+		}
+		if page == 5 {
+			warn("source review pagination limit reached")
+		}
+	}
+	return reviews, warnings
 }

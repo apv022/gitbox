@@ -148,18 +148,29 @@ type Review struct {
 	Created time.Time `json:"created"`
 }
 
+// HistoricalReview is source provenance, never a Gitbox merge approval.
+type HistoricalReview struct {
+	ID      int64     `json:"id"`
+	Author  string    `json:"author"`
+	State   string    `json:"state"`
+	Body    string    `json:"body,omitempty"`
+	Commit  string    `json:"commit,omitempty"`
+	Created time.Time `json:"created"`
+}
+
 // Pull is the pull-request part of an issue. Head is a branch of HeadRepo (the same repository
 // or a fork); ritbox copies it to refs/pull/<n>/head in the base repository.
 type Pull struct {
-	Base     string    `json:"base"`
-	HeadRepo string    `json:"head_repo"`
-	Head     string    `json:"head"`
-	HeadSHA  string    `json:"head_sha"`
-	Merged   bool      `json:"merged,omitempty"`
-	MergeSHA string    `json:"merge_sha,omitempty"`
-	MergedBy string    `json:"merged_by,omitempty"`
-	MergedAt time.Time `json:"merged_at,omitzero"`
-	Reviews  []Review  `json:"reviews,omitempty"`
+	Base              string             `json:"base"`
+	HeadRepo          string             `json:"head_repo"`
+	Head              string             `json:"head"`
+	HeadSHA           string             `json:"head_sha"`
+	Merged            bool               `json:"merged,omitempty"`
+	MergeSHA          string             `json:"merge_sha,omitempty"`
+	MergedBy          string             `json:"merged_by,omitempty"`
+	MergedAt          time.Time          `json:"merged_at,omitzero"`
+	Reviews           []Review           `json:"reviews,omitempty"`
+	HistoricalReviews []HistoricalReview `json:"historical_reviews,omitempty"`
 }
 
 type Issue struct {

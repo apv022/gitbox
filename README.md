@@ -47,7 +47,8 @@ Mirror the Git objects first into a disposable private target. Run
 the transfer sizes without installing records or release files. Strict mode
 blocks incomplete imports, including missing PR heads or release assets.
 The report lists unsupported metadata separately; for example, imported PR
-conversation comments are not review verdicts, and workflow files copied by
+conversation comments are separate from imported GitHub review history;
+imported verdicts never count as local approvals. Workflow files copied by
 Git are never executed by import. Re-run without `-n` only after reviewing the
 source and scope. Keep a tested backup; copying metadata does not make a mirror
 writable, carry GitHub's permissions or change public visibility.

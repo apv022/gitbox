@@ -292,6 +292,7 @@ git push origin main</pre>{{end}}
 {{with .Checks}}<h2>Commit checks</h2><ul class="list">{{range .}}<li><strong>{{.Name}}</strong> · {{.State}} (attempt {{.Attempt}}){{with .Summary}}: {{.}}{{end}}</li>{{end}}</ul>{{end}}
 {{with .Commits}}<h2>Commits</h2><ol class="list commits">{{range .}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}</span></li>{{end}}</ol>{{end}}
 {{with .Diff}}<h2>Changes</h2>{{template "diff" .}}{{end}}
+{{with .Issue.Pull.HistoricalReviews}}<h2>Imported review history</h2><p>Historical GitHub verdicts do not count as Gitbox approvals.</p><ul class="list">{{range .}}<li><strong>{{.Author}}</strong> {{.State}} at <span class="mono">{{short .Commit}}</span>, {{date .Created}}{{with .Body}}<div class="markdown">{{markdown .}}</div>{{end}}</li>{{end}}</ul>{{end}}
 <h2>Reviews</h2>
 <ul class="list">{{range .Issue.Pull.Reviews}}<li><strong>{{.User}}</strong> {{if eq .State "approve"}}approved{{else if eq .State "changes"}}requested changes{{else}}commented{{end}} at <span class="mono">{{short .Commit}}</span>, {{date .Created}}{{with .Body}}<pre class="readme">{{.}}</pre>{{end}}</li>{{else}}<li>No reviews yet.</li>{{end}}</ul>
 {{if and .Signed .Issue.Open}}

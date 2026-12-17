@@ -56,6 +56,7 @@ func cloneIssue(i *Issue) Issue {
 	if i.Pull != nil {
 		pc := *i.Pull
 		pc.Reviews = slices.Clone(i.Pull.Reviews)
+		pc.HistoricalReviews = slices.Clone(i.Pull.HistoricalReviews)
 		c.Pull = &pc
 	}
 	return c

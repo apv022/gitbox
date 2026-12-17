@@ -675,6 +675,7 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 	s.mustFail(own, w, "read-only mirror", "push", "origin", "HEAD:refs/heads/x")
 
 	var broken atomic.Bool
+	var reviewBroken atomic.Bool
 	var api *httptest.Server
 	api = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		j := func(v any) { json.NewEncoder(w).Encode(v) }
@@ -690,6 +691,12 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 			j([]map[string]any{{"body": "same here", "user": map[string]string{"login": "cy"}, "created_at": "2026-01-03T00:00:00Z"}})
 		case r.URL.Path == "/repos/o/r/pulls/2":
 			j(map[string]any{"merged": false, "base": map[string]string{"ref": "main"}, "head": map[string]string{"ref": "topic", "sha": head}})
+		case r.URL.Path == "/repos/o/r/pulls/2/reviews":
+			if reviewBroken.Load() {
+				http.Error(w, "fixture failure", 503)
+				return
+			}
+			j([]map[string]any{{"id": 10, "state": "APPROVED", "body": "LGTM", "commit_id": head, "submitted_at": "2026-01-03T00:00:00Z", "user": map[string]string{"login": "reviewer"}}, {"id": 11, "state": "PENDING"}})
 		case r.URL.Path == "/repos/o/r/releases":
 			j([]map[string]any{{"tag_name": "v1", "name": "One", "body": "first", "author": map[string]string{"login": "ann"}, "published_at": "2026-01-04T00:00:00Z", "created_at": "2026-01-04T00:00:00Z",
 				"assets": []map[string]any{{"name": "tool.bin", "size": 4, "browser_download_url": api.URL + "/dl/tool.bin"}, {"name": "extra.bin", "size": 4, "browser_download_url": api.URL + "/dl/extra.bin"}}}})
@@ -712,7 +719,7 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	dry, err := f.importMeta(ctx, owner(), "imp", srcMeta)
-	if err != nil || !dry.Ready || !dry.DryRun || dry.Assets != 2 {
+	if err != nil || !dry.Ready || !dry.DryRun || dry.Assets != 2 || dry.HistoricalReviews != 1 {
 		t.Fatalf("dry: %+v %v", dry, err)
 	}
 	assertClean := func() {
@@ -740,11 +747,18 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 		t.Fatal("pre-import restore has metadata")
 	}
 	broken.Store(false)
+	reviewBroken.Store(true)
+	reviewFailure, err := f.importMeta(ctx, owner(), "imp", srcMeta)
+	if errCode(err) != "conflict" || reviewFailure.Ready || len(reviewFailure.Skipped) == 0 {
+		t.Fatalf("strict review failure: %+v %v", reviewFailure, err)
+	}
+	assertClean()
+	reviewBroken.Store(false)
 	rep, err := f.importMeta(ctx, owner(), "imp", srcMeta)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Issues != 1 || rep.Pulls != 1 || rep.Comments != 1 || rep.Releases != 1 || rep.Assets != 2 || rep.PullHeads != 1 {
+	if rep.Issues != 1 || rep.Pulls != 1 || rep.Comments != 1 || rep.Releases != 1 || rep.Assets != 2 || rep.PullHeads != 1 || rep.HistoricalReviews != 1 {
 		t.Fatalf("report: %+v", rep)
 	}
 	i, _ := f.issue("imp", 1)
@@ -756,8 +770,11 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 		t.Fatalf("release: %+v", rel)
 	}
 	pr, ok := f.issue("imp", 2)
-	if !ok || pr.Pull == nil || pr.Pull.HeadSHA != head || len(pr.Pull.Reviews) != 0 || !strings.Contains(strings.Join(rep.NotCarried, " "), "review verdicts") {
+	if !ok || pr.Pull == nil || pr.Pull.HeadSHA != head || len(pr.Pull.Reviews) != 0 || len(pr.Pull.HistoricalReviews) != 1 || pr.Pull.HistoricalReviews[0].Author != "github:reviewer" || pr.Pull.HistoricalReviews[0].Commit != head {
 		t.Fatal("PR or explicit review-coverage warning missing")
+	}
+	if approvals, changes := f.approvalsFor(pr, "imp"); approvals != 0 || changes {
+		t.Fatal("source verdict gained local merge authority")
 	}
 	if f.repoMeta("imp").Public || f.repoMeta("imp").Mirror == "" {
 		t.Fatal("import changed default-private/mirror policy")
@@ -776,9 +793,15 @@ func TestMirrorAndMetadataImport(t *testing.T) {
 	if err != nil || ver == nil || !ver.OK() || !maps.Equal(refsOf(t, copy, "imp"), sourceRefs) {
 		t.Fatalf("post-import restore: %v", err)
 	}
+	if v, ok := copy.issue("imp", 2); !ok || len(v.Pull.HistoricalReviews) != 1 || len(v.Pull.Reviews) != 0 {
+		t.Fatal("restored source review lost its provenance or gained local authority")
+	}
 	restored := newSite(t, copy)
 	auth := restored.browser()
 	auth.login(ownerCred(t, copy))
+	if code, page := auth.get("/imp/pulls/2"); code != 200 || !strings.Contains(page, "Imported review history") || !strings.Contains(page, "github:reviewer") {
+		t.Fatalf("historical review not rendered on pull page: %d", code)
+	}
 	_, man := auth.get("/imp/release/manifest?tag=v1")
 	_, sig := auth.get("/imp/release/manifest.sig?tag=v1")
 	pub, err := copy.publicKey()
