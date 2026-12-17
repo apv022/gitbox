@@ -283,6 +283,13 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 			err = f.comment(q.p, rv.Name, n, q.r.PostFormValue("body"), false)
 		case "state":
 			err = f.setIssueOpen(q.p, rv.Name, n, q.form("open") == "true", false)
+		case "line-comment":
+			if !pulls {
+				q.fail(notFound)
+				return
+			}
+			line, _ := strconv.Atoi(q.form("line"))
+			err = f.lineComment(q.ctx(), q.p, rv.Name, n, LineComment{BaseSHA: q.form("base"), HeadSHA: q.form("head"), Path: q.form("path"), Side: q.form("side"), Line: line, Body: q.r.PostFormValue("body")}, false)
 		case "review":
 			err = f.review(q.ctx(), q.p, rv.Name, n, q.form("verdict"), q.r.PostFormValue("body"), false)
 		case "merge":
@@ -308,6 +315,7 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 		data["Issue"] = i
 		ms := f.checkMerge(q.ctx(), rv.Name, i)
 		data["Merge"] = ms
+		data["ReviewBase"] = ms.BaseSHA
 		checks, err := f.checksFor(q.p, rv.Name, i.Pull.HeadSHA)
 		if err == nil {
 			data["Checks"] = checks
@@ -321,8 +329,8 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 		if base != "" {
 			if mb, err := mergeBase(q.ctx(), dir, base, i.Pull.HeadSHA); err == nil {
 				cs, _ := history(q.ctx(), dir, i.Pull.HeadSHA, mb, "", 0, 250)
-				d, cut, _ := diff(q.ctx(), dir, mb, i.Pull.HeadSHA, 1<<20)
-				data["Commits"], data["Diff"], data["Cut"] = cs, d, cut
+				patch, _ := runGit(q.ctx(), dir, 1<<20, nil, "diff", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", "--end-of-options", mb, i.Pull.HeadSHA, "--")
+				data["Commits"], data["Diff"], data["Cut"] = cs, string(patch.out), patch.truncated
 			}
 		}
 	}

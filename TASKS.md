@@ -81,7 +81,7 @@ operations steps; this file keeps status and open work.
 - Forgejo metadata import against a live Forgejo (the cloud test host cannot reach Codeberg;
   the Forgejo code path is the GitHub one with Forgejo field names) and a repository with real
   issues and releases.
-- Extend Git LFS beyond bounded Basic HTTPS storage: support reviewed LFS import, quotas/retention policy, and file locking if needed. SSH, issue labels and line comments remain open.
+- Extend Git LFS beyond bounded Basic HTTPS storage: support reviewed LFS import, quotas/retention policy, and file locking if needed. SSH and issue labels remain open. Native line comments bind to an exact diff; historic line-comment import and rich threaded UI remain open.
 - Expand the safe Markdown subset only if needed; README Markdown and issue text now render headings, paragraphs, lists, and fenced code without raw HTML or external loads.
 - Before going live (APV's call, separately): staging hostname, TLS, then a reversible move of
   one small repository; keep Forgejo and GitHub until restores and write controls hold there.

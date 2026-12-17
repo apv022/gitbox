@@ -430,6 +430,17 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		}
 		return done(c.DryRun, in.Verdict, in.Number), f.review(ctx, p, in.Name, in.Number, in.Verdict, in.Body, c.DryRun)
 	})
+	reg("git.pull.line-comment", func(ctx context.Context, p principal, c sol.Call) (any, error) {
+		var in struct {
+			Name   string `json:"name"`
+			Number int    `json:"number"`
+			LineComment
+		}
+		if err := args(c, &in); err != nil {
+			return nil, err
+		}
+		return done(c.DryRun, "line comment", in.Number), f.lineComment(ctx, p, in.Name, in.Number, in.LineComment, c.DryRun)
+	})
 	reg("git.pull.merge", func(ctx context.Context, p principal, c sol.Call) (any, error) {
 		var in struct {
 			Name   string `json:"name"`

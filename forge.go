@@ -171,6 +171,7 @@ type Pull struct {
 	MergedAt          time.Time          `json:"merged_at,omitzero"`
 	Reviews           []Review           `json:"reviews,omitempty"`
 	HistoricalReviews []HistoricalReview `json:"historical_reviews,omitempty"`
+	LineComments      []LineComment      `json:"line_comments,omitempty"`
 }
 
 type Issue struct {
