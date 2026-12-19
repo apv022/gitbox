@@ -159,31 +159,33 @@ identity. For a bootstrap script, verify a digest from an independently trusted
 record or use a signed release before executing it. Raw ignores authentication;
 private files are not available through this surface.
 
-## Verify and install the Linux amd64 release
+## Install Gitbox 0.3.0 on Linux amd64
 
-Use Linux x86-64 with system Git 2.38 or newer, a running Sol daemon
-(tested with 0.3.15) and a recent GitHub CLI with attestation verification.
-Use the full source commit printed in the release notes. Download the
-bundle before running any of its contents.
+Run as the local Sol owner. Requires a running Sol daemon (tested on 0.3.15),
+Git 2.38+, curl, tar, sha256sum and a recent GitHub CLI with attestation
+verification (tested with gh 2.108.0). No sudo or automatic dependencies.
+For existing installations, read the backup instructions below first.
 
 ```sh
-set -eu
-repo=apv022/gitbox
-version=0.3.0
-bundle=gitbox-linux-amd64.sol-app.tar
-: "${SOURCE_COMMIT:?Set SOURCE_COMMIT to the 40-character release commit}"
-test "$(uname -sm)" = "Linux x86_64"
-work=$(mktemp -d)
-cd "$work"
-curl -fLsS "https://github.com/$repo/releases/download/v$version/$bundle" -o "$bundle"
-gh attestation verify "$bundle" --repo "$repo" --deny-self-hosted-runners \
-  --source-digest "$SOURCE_COMMIT" --source-ref refs/heads/feature/repositories \
-  --signer-workflow "$repo/.github/workflows/sol-bundle.yml"
-mkdir app
-tar -xf "$bundle" -C app
-sol app install "$work/app"
-sol do git.list --json
+curl -q -fsSL https://github.com/apv022/gitbox/releases/download/v0.3.0/install.sh | sh
 ```
+
+This trusts the installer served by GitHub. To inspect it first and compare
+its SHA-256 with the release notes, download it separately.
+
+```sh
+curl -q -fsSL https://github.com/apv022/gitbox/releases/download/v0.3.0/install.sh -o install.sh
+sha256sum install.sh
+cat install.sh
+# After comparing the digest and reviewing the script
+sh install.sh
+```
+
+The script checks the bundle digest and GitHub build provenance for
+Linux amd64 [source e8eb5cf](https://github.com/apv022/gitbox/commit/e8eb5cf1ae246ee4b7dd496fa258e78577020bd6)
+before extraction. It installs the manifest, icon and executable together,
+then checks the Gitbox action through Sol. Open with `sol open git`.
+This direct installation is independent of any future Sol channel.
 
 For an upgrade, first pause writes, save the old app directory and make a
 private verified backup as described below. Install over app ID `git`.
