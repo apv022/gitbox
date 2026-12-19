@@ -92,6 +92,16 @@ operations steps; this file keeps status and open work.
 
 - [ ] Publish a trusted signed Sol channel after publisher approval and
   verify install/update and launcher pin on a disposable host and phone.
+  Sol recognizes old Gitbox manifests by digest. Declare `paired_ui: true`
+  and `ui: "/"` in new bundles. Keep checking `sol.CallerOf` on private UI
+  requests. An archive attestation alone does not create an update offer.
+  Sign the platform digest, app ID, version and increasing sequence with
+  the followed channel key. Use the signed first line
+  `Sol-No-Data-Change-From: <installed version>` only after proving bundle-only
+  rollback. Omit it for migrations until a tested backup and restore path exists.
+  On disposable devices, open a private commit, deny an unrelated caller
+  and a device without update approval, update from an approved client,
+  force a failed health check and verify the same commit after rollback.
   The local `make sol-bundle` target creates Linux/macOS host artifacts
   with stable app ID `git` and the Seal of Jupiter. No Android APK,
   GitHub account in the Sol install flow, or changes to Gitbox data format.
