@@ -371,3 +371,18 @@ one into the data folder from Sol.
 Upgrade: take a backup, then `sol app install` the new build; repositories and state carry
 over. Rollback: install the previous build again. A build refuses a data folder written in a
 newer state format instead of rewriting it; then restore the backup taken before the upgrade.
+
+### Staging a signed Sol offer
+
+The 0.3.1 source opts the git bundle into paired UI. The 0.3.0 installer
+above stays pinned to its released artifact. To generate a local record
+using a dedicated offline channel key, run from this source tree:
+
+    make release-linux
+    sol channel publish --key "$CHANNEL_KEY_FILE" --app git --version 0.3.1 --artifact linux-amd64=build/gitbox-linux-amd64.sol-app.tar --out build/sol-channel.bin
+
+This does not publish or create a trusted subscription. Install through the
+chosen signed channel to bind its key. A manual directory install is unbound.
+Only add --notes 'Sol-No-Data-Change-From: 0.3.0' after rehearsing rollback
+against the actual predecessor, with no irreversible schema or data change.
+Do not reuse this claim for another version.

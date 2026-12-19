@@ -1,9 +1,11 @@
 {
  "id": "git",
  "name": "Gitbox",
- "version": "0.3.0",
+ "version": "0.3.1",
  "exec": "ritbox",
  "ui": "/",
+ "paired_ui": true,
+ "updates": {"method": "sol-channel", "format": "sol-app", "publisher": "install"},
  "description": "A private-by-default Git forge on a Sol node: repositories, invitations, pull requests and signed releases.",
  "scopes": [
   "actions"

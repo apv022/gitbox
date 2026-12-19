@@ -92,8 +92,8 @@ operations steps; this file keeps status and open work.
 
 - [ ] Publish a trusted signed Sol channel after publisher approval and
   verify install/update and launcher pin on a disposable host and phone.
-  Sol recognizes old Gitbox manifests by digest. Declare `paired_ui: true`
-  and `ui: "/"` in new bundles. Keep checking `sol.CallerOf` on private UI
+  The 0.3.1 source declares the signed install channel, `paired_ui: true`
+  and `ui: "/"`. Keep the 0.3.0 installer pinned until publication. Keep checking `sol.CallerOf` on private UI
   requests. An archive attestation alone does not create an update offer.
   Sign the platform digest, app ID, version and increasing sequence with
   the followed channel key. Use the signed first line
