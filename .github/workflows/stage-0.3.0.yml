@@ -1,0 +1,42 @@
+name: Stage verified Gitbox 0.3.0 assets
+on:
+  push:
+    branches: [feature/repositories]
+    paths: [.github/workflows/stage-0.3.0.yml]
+
+permissions: {}
+
+jobs:
+  stage:
+    if: github.repository == 'apv022/gitbox' && github.ref == 'refs/heads/feature/repositories'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      # No checkout, repository code execution, tag creation or publication.
+      - name: Check provenance and attach pinned files to the empty draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: apv022/gitbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_commit=e8eb5cf1ae246ee4b7dd496fa258e78577020bd6
+          bundle=gitbox-linux-amd64.sol-app.tar
+          gh api repos/apv022/gitbox/actions/runs/50443786977 |
+            jq -e --arg sha "$source_commit" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/sol-bundle.yml"'
+          gh run download 50443786977 -R "$GH_REPO" -n gitbox-linux-amd64
+          gh api repos/apv022/gitbox/contents/install.sh?ref=66cc097a64f3abb87a0be2ef89ceaf9de3060a09 --jq .content | base64 -d > install.sh
+          sha256sum -c <<'DIGESTS'
+          29c93dbfb9278c846f0a282014c474007b9550e705572af2ce7d49bc6f3fba2b  gitbox-linux-amd64.sol-app.tar
+          9d7b7ef6db8b9fc060dff58a7a2a38685944fe8ff0a2004d0c2eac178c129d8d  gitbox-linux-amd64.sol-app.tar.sigstore.json
+          cd464f693ff980b228b51b9a620ab8194378559620b40d35fd5aac08b0013458  install.sh
+          DIGESTS
+          gh attestation verify "$bundle" --bundle "$bundle.sigstore.json" --repo "$GH_REPO" \
+            --deny-self-hosted-runners --source-digest "$source_commit" --source-ref refs/heads/feature/repositories \
+            --signer-workflow apv022/gitbox/.github/workflows/sol-bundle.yml
+          gh api repos/apv022/gitbox/releases/488778303 |
+            jq -e --arg sha "$source_commit" '.draft and .tag_name == "v0.3.0" and .target_commitish == $sha and (.assets | length) == 0'
+          gh release upload v0.3.0 -R "$GH_REPO" "$bundle" "$bundle.sigstore.json" install.sh

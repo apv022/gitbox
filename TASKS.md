@@ -88,6 +88,7 @@ operations steps; this file keeps status and open work.
 ## Sol-hosted distribution
 
 - Linux amd64 0.3.0 release candidate keeps app ID git. Tested on disposable Sol 0.3.15 with a fresh install, upgrade from Ritbox 0.2.0 (cbe6aad), authenticated Git, anonymous denial, scoped tokens, listener config, branding and rollback. The bundle workflow builds and attests only. The piped installer pins the bundle digest, source commit and workflow, with tests for missing tools, missing assets and corrupt downloads. Verify exact source and download before reporting publication. Sol channel signing remains separate.
+- The version-specific staging workflow checks the pinned hosted run, installer, attestation and empty draft before adding assets. It cannot release via a workflow input. Publication is a separate verified step.
 
 - [ ] Publish a trusted signed Sol channel after publisher approval and
   verify install/update and launcher pin on a disposable host and phone.
