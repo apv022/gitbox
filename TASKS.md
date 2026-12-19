@@ -92,6 +92,7 @@ operations steps; this file keeps status and open work.
 
 - [ ] Publish a trusted signed Sol channel after publisher approval and
   verify install/update and launcher pin on a disposable host and phone.
+  The read-only Sol package preflight reports the digest on validation refs. Compare to the exact bundle used in the rollback rehearsal. Before signing, bind the immutable versioned HTTPS mirror in the channel record.
   The 0.3.1 source declares the signed install channel, `paired_ui: true`
   and `ui: "/"`. Keep the 0.3.0 installer pinned until publication. Keep checking `sol.CallerOf` on private UI
   requests. An archive attestation alone does not create an update offer.
