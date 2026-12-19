@@ -1,7 +1,7 @@
 {
  "id": "git",
  "name": "Gitbox",
- "version": "0.2.0",
+ "version": "0.3.0",
  "exec": "ritbox",
  "ui": "/",
  "description": "A private-by-default Git forge on a Sol node: repositories, invitations, pull requests and signed releases.",

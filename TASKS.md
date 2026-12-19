@@ -87,6 +87,8 @@ operations steps; this file keeps status and open work.
 
 ## Sol-hosted distribution
 
+- Linux amd64 0.3.0 release candidate keeps app ID git. Tested on disposable Sol 0.3.15 with a fresh install, upgrade from Ritbox 0.2.0 (cbe6aad), authenticated Git, anonymous denial, scoped tokens, listener config, branding and rollback. The bundle workflow builds and attests only. Verify exact source and download before reporting publication. Sol channel signing remains separate.
+
 - [ ] Publish a trusted signed Sol channel after publisher approval and
   verify install/update and launcher pin on a disposable host and phone.
   The local `make sol-bundle` target creates Linux/macOS host artifacts

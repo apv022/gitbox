@@ -979,3 +979,14 @@ func TestNewerStateRefused(t *testing.T) {
 		t.Fatal("the newer state was changed")
 	}
 }
+
+func TestUpgradeBrand(t *testing.T) {
+	for _, tc := range []struct{ saved, want string }{{"Ritbox", "Gitbox"}, {"My forge", "My forge"}} {
+		f := testForge(t)
+		f.cfg.SiteName = tc.saved
+		s := newSite(t, f)
+		if code, page := s.browser().get("/"); code != 200 || !strings.Contains(page, "<span>"+tc.want+"</span>") || f.cfg.SiteName != tc.saved {
+			t.Fatalf("saved site %q expected %q", tc.saved, tc.want)
+		}
+	}
+}

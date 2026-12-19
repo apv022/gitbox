@@ -21,3 +21,12 @@ sol-bundle:
 	cp app.json "$(BUNDLE_DIR)/app.json"
 	cp ui/mark.svg "$(BUNDLE_DIR)/icon.svg"
 	COPYFILE_DISABLE=1 tar -cf "build/gitbox-$(TARGET_OS)-$(TARGET_ARCH).sol-app.tar" -C "$(BUNDLE_DIR)" app.json ritbox icon.svg
+
+# Reproducible Linux release. Ship exactly the manifest, executable and icon.
+.PHONY: release-linux
+release-linux:
+	mkdir -p build/release/linux-amd64
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -buildvcs=false -o build/release/linux-amd64/ritbox .
+	cp app.json build/release/linux-amd64/app.json
+	cp ui/mark.svg build/release/linux-amd64/icon.svg
+	tar --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' -cf build/gitbox-linux-amd64.sol-app.tar -C build/release/linux-amd64 app.json ritbox icon.svg

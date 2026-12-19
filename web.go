@@ -192,14 +192,20 @@ func (q *rq) render(status int, page string, data map[string]any) {
 	if data == nil {
 		data = map[string]any{}
 	}
-	data["Site"] = q.f.cfg.SiteName
+	// Older admin config writes persisted the default brand. Keep the
+	// operator's config intact so a rollback sees the original settings.
+	site := q.f.cfg.SiteName
+	if site == "Ritbox" {
+		site = "Gitbox"
+	}
+	data["Site"] = site
 	data["CSRF"] = q.csrf
 	data["Sol"] = q.sol
 	data["Signed"] = !q.p.anonymous()
 	data["Me"] = q.p.name()
 	data["IsOwner"] = q.f.isOwner(q.p)
 	if _, ok := data["Title"]; !ok {
-		data["Title"] = q.f.cfg.SiteName
+		data["Title"] = site
 	}
 	q.w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	q.w.WriteHeader(status)

@@ -159,6 +159,42 @@ identity. For a bootstrap script, verify a digest from an independently trusted
 record or use a signed release before executing it. Raw ignores authentication;
 private files are not available through this surface.
 
+## Verify and install the Linux amd64 release
+
+Use Linux x86-64 with system Git 2.38 or newer, a running Sol daemon
+(tested with 0.3.15) and a recent GitHub CLI with attestation verification.
+Use the full source commit printed in the release notes. Download the
+bundle before running any of its contents.
+
+```sh
+set -eu
+repo=apv022/gitbox
+version=0.3.0
+bundle=gitbox-linux-amd64.sol-app.tar
+: "${SOURCE_COMMIT:?Set SOURCE_COMMIT to the 40-character release commit}"
+test "$(uname -sm)" = "Linux x86_64"
+work=$(mktemp -d)
+cd "$work"
+curl -fLsS "https://github.com/$repo/releases/download/v$version/$bundle" -o "$bundle"
+gh attestation verify "$bundle" --repo "$repo" --deny-self-hosted-runners \
+  --source-digest "$SOURCE_COMMIT" --source-ref refs/heads/feature/repositories \
+  --signer-workflow "$repo/.github/workflows/sol-bundle.yml"
+mkdir app
+tar -xf "$bundle" -C app
+sol app install "$work/app"
+sol do git.list --json
+```
+
+For an upgrade, first pause writes, save the old app directory and make a
+private verified backup as described below. Install over app ID `git`.
+Keep the listener settings and data directory in place. Confirm repository
+access and check the listener before resuming writes. The old default
+site name Ritbox displays as Gitbox. Custom names remain unchanged.
+For rollback while writes are paused, reinstall the saved app directory
+with `sol app install`. Restore the pre-upgrade backup in a separate empty
+directory if needed. Older binaries may not understand new features or
+security policies. Keep the backup private because it contains secrets.
+
 ## Install on a Sol host
 
 Gitbox runs on the host where you keep your repositories. That host needs

@@ -1,0 +1,51 @@
+name: Verify Linux Sol bundle
+on:
+  push:
+    branches: [feature/repositories]
+    paths:
+      - app.json
+      - .github/workflows/sol-bundle.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    if: github.repository == 'apv022/gitbox' && github.ref == 'refs/heads/feature/repositories'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check source and build the Linux amd64 bundle
+        run: |
+          set -eu
+          git lfs version
+          make check
+          make release-linux
+          cd build
+          sha256sum gitbox-linux-amd64.sol-app.tar
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: provenance
+        with:
+          subject-path: build/gitbox-linux-amd64.sol-app.tar
+      - name: Save portable provenance
+        run: cp "${{ steps.provenance.outputs.bundle-path }}" build/gitbox-linux-amd64.sol-app.tar.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gitbox-linux-amd64
+          path: |
+            build/gitbox-linux-amd64.sol-app.tar
+            build/gitbox-linux-amd64.sol-app.tar.sigstore.json
+          if-no-files-found: error
+          compression-level: 0
