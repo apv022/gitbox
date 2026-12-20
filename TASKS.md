@@ -147,3 +147,9 @@ renamed to `main`, change the branch in `pages.yml` and the `branch` param in
 - **Collaboration:** issues, issues within pulls, comments and commit-bound reviews exist; map issue labels/milestones, code owners, inline review comments, review dismissal, required checks, forking/org/team policies and notifications. Keep advanced board/wiki/discussion UIs optional.
 - **Automation:** existing Gitbox releases pin commits and sign manifests, but no general workflow interpreter, deployed runner, webhook trigger execution, secret store, reusable actions, matrices, environments or automated publisher are shipped by the status slice. Do not claim drop-in Actions compatibility until a pinned minimal workflow runs on a disposable worker and preserves all denial paths.
 - **Cutover:** audit Pages, packages, webhooks, raw/clone URLs and external automation consumers per repository. Treat packages, release binaries and Page deployments as separate artifact surfaces with their own recovery and credentials, not implicit by enabling public Git. Issues/review timestamps, forks, signed commits, runner logs, secrets/settings, and project metadata may require distinct handling; surface losses before migration.
+
+## Narrow hosted layout
+
+- Separate owner links without relying on flex gap support and scroll the
+  Administration tables within the page. Test owner navigation at 320 px,
+  enlarged text and landscape. Sol Mobile owns native system bar clearance.

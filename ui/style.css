@@ -90,7 +90,10 @@ input, select, textarea, button { max-width: 100%; padding: .48rem .65rem; borde
 form.stack { gap: .55rem; }
 @media (max-width: 44rem) {
   .top > nav { padding-block: .65rem; }
-  .top > nav > ul { margin-left: auto; flex: 1 1 auto; justify-content: end; }
+  /* Keep links distinct even on WebViews without flex gap or logical padding. */
+  .top > nav > ul { margin: 0; flex: 1 1 100%; justify-content: space-between; gap: 0; }
+  .top > nav > ul a { padding: .75rem .5rem; min-height: 44px; }
+  .admin-table { overflow-x: auto; max-width: 100%; }
   .top > nav > .search { width: 100%; order: 3; }
   form.search input { width: 100%; min-width: 0; }
   th, td { padding: .45rem .35rem; }

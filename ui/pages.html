@@ -148,6 +148,7 @@
 
 {{define "admin"}}{{template "head" .}}
 <h1>Administration</h1>
+<div class="admin-table" role="region" aria-label="Accounts" tabindex="0">
 <table>
 <caption>Accounts</caption>
 <thead><tr><th scope="col">User</th><th scope="col">Repositories</th><th scope="col">Sol person</th><th scope="col">State</th><th scope="col">Actions</th></tr></thead>
@@ -157,6 +158,7 @@
 <form method="post" action="/-/admin"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}"><input type="hidden" name="op" value="link"><label for="sp-{{.Name}}">Sol person for {{.Name}}</label> <input id="sp-{{.Name}}" name="person" value="{{.SolPerson}}" class="mono"> <button>Link</button></form>{{end}}</td></tr>
 {{end}}</tbody>
 </table>
+</div>
 <h2>Import a mirror</h2>
 <form method="post" action="/-/admin" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="import">
@@ -165,7 +167,7 @@
 <button>Import</button>
 </form>
 <h2>Recent activity</h2>
-{{template "events" .Activity}}
+<div class="admin-table" role="region" aria-label="Recent activity" tabindex="0">{{template "events" .Activity}}</div>
 {{template "foot" .}}{{end}}
 
 {{define "events"}}<table><caption class="visually-hidden">Activity</caption><thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Repository</th><th scope="col">Detail</th></tr></thead><tbody>
