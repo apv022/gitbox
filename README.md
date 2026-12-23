@@ -371,3 +371,8 @@ one into the data folder from Sol.
 Upgrade: take a backup, then `sol app install` the new build; repositories and state carry
 over. Rollback: install the previous build again. A build refuses a data folder written in a
 newer state format instead of rewriting it; then restore the backup taken before the upgrade.
+
+## License
+
+Ritbox is licensed under the [GNU Affero General Public License v3.0](LICENSE)
+(AGPL-3.0).
