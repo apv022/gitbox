@@ -3,6 +3,7 @@ package main
 import (
 	"net/url"
 	"strings"
+	"time"
 )
 
 // Keep presentation state independent of repository and account records.
@@ -28,6 +29,21 @@ func (q *rq) setView(page string, data map[string]any) {
 	}
 	if repo, ok := data["Repo"].(*repoView); ok {
 		if page == "settings" {
+			if link, ok := data["GitHub"].(githubView); ok && data["CanGitHub"] == true {
+				data["PushInfo"] = lastPushInfo(link.LastPush)
+				if dir, err := q.f.repoDir(repo.Name); err == nil {
+					if heads, err := refs(q.ctx(), dir, "heads"); err == nil {
+						var names []string
+						for _, head := range heads {
+							if validBranch(head.Name) {
+								names = append(names, head.Name)
+							}
+						}
+						data["PushBranches"] = names
+						data["BranchesLoaded"] = true
+					}
+				}
+			}
 			source := displayRemote(repo.Mirror, false)
 			data["SourceURL"] = source
 			data["GitHubMirror"] = strings.HasPrefix(strings.ToLower(source), "https://github.com/")
@@ -50,4 +66,20 @@ func displayRemote(raw string, device bool) string {
 		return raw
 	}
 	return ""
+}
+
+// The connection view records a branch, full object ID and RFC3339 time.
+// Leave other formats intact for mixed-version installations.
+type pushInfo struct{ Branch, Commit, Timestamp, Date string }
+
+func lastPushInfo(value string) *pushInfo {
+	fields := strings.Fields(value)
+	if len(fields) != 3 || !hexID.MatchString(fields[1]) {
+		return nil
+	}
+	when, err := time.Parse(time.RFC3339, fields[2])
+	if err != nil {
+		return nil
+	}
+	return &pushInfo{fields[0], fields[1], fields[2], when.UTC().Format("2 Jan 2006 · 15:04 UTC")}
 }

@@ -171,3 +171,7 @@ renamed to `main`, change the branch in `pages.yml` and the `branch` param in
   Test project settings, tokens, file navigation and diffs at 320 px and
   on a paired handset before rollout. Keep direct HTTP credential-free
   for GitHub, and verify the host data mount before naming a machine.
+
+- The repository toolbar keeps Clone and archive actions beside the branch.
+  Verify the native menu and details fallback on older WebViews. Check Close,
+  Escape, outside tap, the branch picker and expanded commit ID on a phone.

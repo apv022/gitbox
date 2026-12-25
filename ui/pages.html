@@ -16,7 +16,7 @@
 {{if .Repos}}
 <ul class="projects">
 {{range .Repos}}<li>
-<div><a href="/{{.Name}}">{{template "icon" "release"}}<strong>{{.Name}}</strong></a>
+<div><a href="/{{.Name}}"><span class="initial" aria-hidden="true">{{slice .Name 0 1}}</span><strong>{{.Name}}</strong></a>
 <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}
 {{with .Description}}<p class="note">{{.}}</p>{{end}}</div>
 <span class="note">{{role .Role}}</span>
@@ -130,11 +130,11 @@
 </table>
 </div>
 <h2 id="mirror">Import a mirror</h2>
-<p>Use a public GitHub or other HTTPS repository URL. Mirrors are read-only until detached in project settings. Keep tokens out of the URL.</p>
+<p>Use a public GitHub or other HTTPS repository URL. Mirrors are read-only until detached in repository settings. Keep tokens out of the URL.</p>
 <form method="post" action="/-/admin" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="import">
 <label for="in">New repository name</label><input id="in" name="name" required>
-<label for="is">Source (https URL without credentials)</label><input id="is" name="source" placeholder="https://github.com/owner/project.git" required>
+<label for="is">Source (https URL without credentials)</label><input id="is" name="source" placeholder="https://github.com/owner/repository.git" required>
 <button>Import</button>
 </form>
 <h2>Recent activity</h2>
@@ -151,11 +151,13 @@
 {{template "foot" .}}{{end}}
 
 {{define "clone"}}
-<details class="panel" {{if not .Ref}}open{{end}}>
-<summary>Clone{{if and .Repo.Writer (not .Repo.Mirror)}} or push{{end}}</summary>
-{{with .WebRemote}}<p><label for="web-url">Web remote</label><input id="web-url" readonly value="git clone '{{.}}'" class="mono wide"></p>
+<details class="clone">
+<summary>{{template "icon" "code"}}Clone</summary>
+<div class="panel">
+{{if not .Ref}}<p>If you pushed master first, use <code>git clone --branch master</code> followed by the remote URL.</p>{{end}}
+{{with .WebRemote}}<p><label for="web-url">Web remote</label><textarea id="web-url" readonly rows="2" class="mono wide" spellcheck="false">git clone '{{.}}'</textarea></p>
 <p class="note">For HTTPS authentication, use your Gitbox user name and a {{if $.Signed}}<a href="/-/tokens">Gitbox token</a>{{else}}Gitbox token{{end}} as the password. Keep credentials out of the URL.</p>{{end}}
-{{with .DeviceRemote}}<p><label for="sol-url">Sol devices with git-remote-sol</label><input id="sol-url" readonly value="git clone '{{.}}'" class="mono wide"></p>{{end}}
+{{with .DeviceRemote}}<p><label for="sol-url">Sol devices with git-remote-sol</label><textarea id="sol-url" readonly rows="2" class="mono wide" spellcheck="false">git clone '{{.}}'</textarea></p>{{end}}
 {{if not (or .WebRemote .DeviceRemote)}}<p>No usable clone URL configured. Ask the instance owner for a remote.</p>{{end}}
 {{if .Repo.Mirror}}<p>This mirror is read-only.</p>
 {{else if and .Repo.Writer (or .WebRemote .DeviceRemote)}}
@@ -164,23 +166,26 @@
 git push origin master</pre>
 <p class="note">Already have an origin? Use <code>gitbox</code> in place of <code>origin</code> in both commands.</p>
 {{end}}
-</details>{{end}}
+</div></details>{{end}}
 
 {{define "repo"}}{{template "head" .}}
 <h1>{{.Repo.Name}}</h1>
 {{with .Repo.Description}}<p class="note">{{.}}</p>{{end}}
-{{if not .Ref}}<p>No default branch to display. If you pushed master first, clone with <code>git clone --branch master</code> followed by the remote URL. <a href="/{{.Repo.Name}}/branches">Check branches</a></p>{{end}}
-{{template "clone" .}}
+{{if not .Ref}}<p>No default branch to display. <a href="/{{.Repo.Name}}/branches">Check branches</a></p>{{end}}
+<div class="file-actions">
 {{if .Ref}}
-<div class="bar">
 <a class="branch" href="/{{.Repo.Name}}/branches">{{template "icon" "branch"}}{{.Ref}}</a>
-<span>Download <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}">tar.gz</a> · <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}&amp;format=zip">zip</a></span>
+<a class="archive" href="/{{.Repo.Name}}/archive?ref={{.Ref}}" aria-label="Download tar.gz">{{template "icon" "download"}}tar.gz</a>
+<a class="archive" href="/{{.Repo.Name}}/archive?ref={{.Ref}}&amp;format=zip" aria-label="Download zip">zip</a>
+{{end}}
+{{template "clone" .}}
 </div>
+{{if .Ref}}
 {{with .Last}}<div class="latest"><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}} · {{date .Time}}</span></div>{{end}}
 {{template "entries" .}}
 {{with .Readme}}<section aria-labelledby="readme-h"><h2 id="readme-h">{{$.ReadmeName}}</h2>{{if markdownFile $.ReadmeName}}<div class="readme markdown">{{markdown .}}</div>{{else}}<pre class="readme">{{.}}</pre>{{end}}{{if $.ReadmeCut}}<p class="note">Cut short.</p>{{end}}</section>{{end}}
 {{end}}
-{{if and .Signed .Repo.Forks}}<details><summary>Fork this repository</summary>
+{{if and .Signed .Repo.Forks}}<details class="fork"><summary>{{template "icon" "branch"}}Fork repository</summary>
 <form method="post" action="/{{.Repo.Name}}/fork" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="fk">Name of your fork</label><input id="fk" name="name" required><button>Fork</button></form></details>{{end}}
 {{template "foot" .}}{{end}}
 
@@ -383,12 +388,12 @@ git push origin master</pre>
 {{template "foot" .}}{{end}}
 
 {{define "settings"}}{{template "head" .}}
-<h1>Project settings</h1>
-<nav aria-label="Project settings" class="settings-links">
-{{if .CanGitHub}}<a href="#github">GitHub · {{if .GitHub}}Connected{{else}}Disconnected{{end}}</a>{{end}}
+<h1>Repository settings</h1>
+<nav aria-label="Repository settings" class="settings-links">
+{{if .CanGitHub}}<a href="#github">GitHub</a>{{end}}
 <a href="#general">General</a><a href="#members">Members</a>
 </nav>
-<p class="panel">Storage · <code>repos/{{.Repo.Name}}.git</code> in instance data{{if .Meta.Mirror}} · Read-only mirror{{end}}</p>
+<p class="note storage">{{template "icon" "server"}} Storage · <code>repos/{{.Repo.Name}}.git</code> in instance data{{if .Meta.Mirror}} · Read-only mirror{{end}}</p>
 {{if .Meta.Mirror}}
 <h2>{{if .GitHubMirror}}GitHub mirror{{else}}Mirror{{end}}</h2>
 {{with .SourceURL}}<p>Source · <code>{{.}}</code></p>{{end}}

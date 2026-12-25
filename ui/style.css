@@ -47,7 +47,7 @@ svg { flex:none; vertical-align:middle }
 .rail svg, .files svg { color:var(--muted) }
 .rail a:hover, button.link:hover, tbody tr:hover, .projects li:hover, .commits li:hover, .branch:hover { background:var(--fill) }
 .rail [aria-current], .rail [aria-current] svg { background:var(--soft); color:var(--accent); font-weight:600 }
-.mobile { display:none }
+.mobile, .open-menu { display:none }
 main { min-width:0; width:100%; padding:1.5rem var(--pad) 4rem }
 .search { max-width:100% }
 .bar, .projects li { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; justify-content:space-between }
@@ -66,9 +66,8 @@ h2 { font-size:1.375rem; margin:1.5rem 0 .75rem }
 .projects li+li,.commits li+li { border-top:1px solid var(--line); border-top-left-radius:0; border-top-right-radius:0 }
 .projects a { color:inherit; font-size:1.05rem; text-decoration:none; margin-right:.5rem }
 .projects a::after { content:""; position:absolute; inset:0 }
-.projects svg,.branch svg,.files a[href*="/tree"] svg { color:var(--accent) }
-.projects svg { margin-right:.75rem }
-.projects p { margin:.25rem 0 0 1.9rem }
+.branch svg,.files a[href*="/tree"] svg { color:var(--accent) }
+.projects p { margin:.25rem 0 0 2.75rem }
 .commits .note,.latest .note { display:block; margin-top:.25rem }
 .branch { background:var(--surface); border:1px solid var(--line); color:var(--text); font-weight:600 }
 .latest { border-radius:.875rem .875rem 0 0; border-bottom:0 }
@@ -126,9 +125,31 @@ summary::marker { color:var(--accent) }
 @media (max-width:47.999rem) {
   body { display:block }
   .rail { position:relative; top:0; margin:.75rem var(--pad); height:auto; padding:.35rem; border-radius:1rem }
-  .brand { max-width:calc(100% - 6rem) }
+  .brand { max-width:calc(100% - 6.5rem) }
   .desktop { display:none }
-  .mobile { display:block; margin:0 }
+  .fallback { display:block; margin:0 }
+  .fallback[open] summary span:first-child, .fallback:not([open]) summary span:last-child { display:none }
+  .fallback-links { max-height:50vh; overflow:auto }
+  @supports selector(:popover-open) {
+    .fallback { display:none }
+    .open-menu { display:block; position:absolute; top:.35rem; right:.5rem; background:transparent; border:0 }
+    #drawer:popover-open {
+      display:block; position:fixed; inset:.75rem var(--pad) auto auto;
+      margin:0; width:min(28rem,100% - 2 * var(--pad)); max-height:64vh; max-height:64dvh;
+      background:var(--surface); color:var(--text); border:1px solid var(--boundary);
+      border-radius:1rem; box-shadow:0 1rem 3rem #0005; padding:0 .5rem .5rem;
+      overflow:auto; overscroll-behavior:contain; scroll-padding-block:calc(var(--target) + 1rem) .5rem;
+    }
+    #drawer::backdrop { background:#0005 }
+    .drawer-heading {
+      position:sticky; top:0; display:flex; align-items:center; justify-content:space-between;
+      background:var(--surface); padding:.25rem .25rem .25rem .75rem; border-bottom:1px solid var(--line);
+    }
+    .drawer-heading + nav { border:0; padding-top:0; margin-top:.25rem }
+    #drawer nav { margin-top:.25rem; padding-top:.25rem }
+    #drawer nav strong { min-height:2rem }
+    #drawer nav a { padding-inline:.5rem; gap:.5rem }
+  }
   .mobile summary { position:absolute; top:.35rem; right:.75rem; padding-inline:.5rem }
   .mobile nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)) }
   .mobile nav strong { grid-column:1/-1 }
@@ -173,4 +194,70 @@ form.stack p { margin:.25rem 0 }
 @media (max-width:22rem) {
   .tokens td[data-label] { display:block }
   .tokens td[data-label]::before { display:block }
+}
+
+.github { max-width:44rem }
+.connection { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin-top:1rem }
+.connection h2, .github details, .settings-links { margin:0 }
+.github > p, .github details p, .storage { margin:.5rem 0 }
+.github .stack { margin:.75rem 0 .25rem }
+.github label:not(.check) { font-weight:600 }
+.github button { justify-self:start }
+.push-record { color:var(--muted); font-size:.875rem }
+.push-record code, .push-record strong { color:var(--text) }
+.push-record time { display:inline-block; margin-inline-start:.5rem }
+.push-record p code { user-select:all }
+.disconnect summary { color:var(--muted); font-size:.875rem }
+@media (max-width:47.999rem) {
+  .github button { justify-self:stretch }
+  .push-record time { display:block; margin-inline-start:1rem }
+  .settings-links { gap:.25rem }
+  .settings-links a { padding-inline:.375rem }
+}
+
+/* Keep Clone in the file toolbar and let its contents use the full next row. */
+.file-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem; margin:1rem 0; font-size:.875rem }
+.file-actions .branch { margin-right:auto; max-width:100%; padding-inline:.625rem; gap:.4rem }
+.archive,.clone summary,.fork summary {
+  display:inline-flex; align-items:center; justify-content:center; gap:.4rem; padding:0 .5rem;
+  min-height:var(--target); border-radius:.55rem; width:fit-content;
+}
+.archive { color:var(--muted); text-decoration:none; min-width:var(--target) }
+.archive:hover,.fork summary:hover,.clone summary:hover { background:var(--fill); color:var(--text) }
+.clone { margin:0; max-width:100% }
+.clone[open] { flex:1 0 100% }
+.clone summary { border:1px solid var(--line); background:var(--surface); padding-inline:.75rem }
+.clone summary::-webkit-details-marker,.fork summary::-webkit-details-marker { display:none }
+.clone summary::after { content:""; width:.38rem; height:.38rem; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-.1rem) rotate(45deg); margin-left:.2rem }
+.clone[open] summary::after { transform:translateY(.1rem) rotate(225deg) }
+.clone[open] summary { background:var(--soft); color:var(--accent) }
+.clone .panel { margin-top:.5rem }
+.clone .panel p:first-child,.clone .panel p:last-child { margin-block:0 }
+.fork summary { color:var(--muted); font-size:.875rem }
+.fork button { justify-self:start }
+@supports selector(::details-content) {
+  .clone { display:contents }
+  .clone::details-content { flex:1 0 100%; min-width:0 }
+  .clone:not([open])::details-content { display:none }
+}
+@media (max-width:22rem) {
+  .archive svg { display:none }
+  .archive,.clone summary,.file-actions .branch { padding-inline:.375rem }
+}
+.clone textarea { display:block; resize:vertical; field-sizing:content; min-height:var(--target); margin-top:.375rem; overflow-wrap:anywhere }
+.initial {
+  display:inline-grid; place-items:center; width:2rem; height:2rem; margin-right:.75rem;
+  background:var(--soft); color:var(--accent); border-radius:.6rem; font-weight:650; text-transform:uppercase;
+}
+.projects li:nth-child(3n+2) .initial { background:var(--add); color:var(--success) }
+.projects li:nth-child(3n) .initial { background:var(--fill); color:var(--text) }
+.storage svg { margin-right:.25rem }
+.github { padding:1rem; margin:1rem 0; background:var(--surface); border:1px solid var(--line); border-radius:.875rem }
+.github .connection { margin-top:0 }
+.github form.stack { padding:1rem 0 0; border:0; border-top:1px solid var(--line); border-radius:0 }
+.github input:not([type=checkbox]),.github select { background:var(--canvas) }
+.github > p:last-child { margin-bottom:0 }
+.rail .open-menu svg { vertical-align:-.25em }
+@media (max-width:47.999rem) {
+  .rail:has(#drawer:popover-open) + main { interactivity:inert }
 }

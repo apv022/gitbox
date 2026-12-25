@@ -12,21 +12,28 @@
 <header class="rail">
 <a class="brand" href="/"><img src="/-/mark.svg" width="32" height="32" alt=""><span>{{.Site}}</span></a>
 <div class="desktop">{{template "navigation" .}}</div>
-<details class="mobile">
-<summary>Menu</summary>
+<button class="open-menu" popovertarget="drawer">{{template "icon" "menu"}} Menu</button>
+<div id="drawer" class="mobile" popover="auto">
+<div class="drawer-heading"><strong>Navigation</strong><button popovertarget="drawer" popovertargetaction="hide" autofocus>Close</button></div>
 {{template "navigation" .}}
+</div>
+<details class="mobile fallback">
+<summary><span>Menu</span><span>Close</span></summary>
+<div class="fallback-links">
+{{template "navigation" .}}
+</div>
 </details>
 </header>
 <main id="main" tabindex="-1">
 <div class="bar">
-<div class="crumb"><a href="/">Projects</a>{{with .Repo}} / <a href="/{{.Name}}">{{.Name}}</a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}{{if .ForkOf}} <span class="note">fork of <a href="/{{.ForkOf}}">{{.ForkOf}}</a></span>{{end}}{{end}}</div>
+<div class="crumb"><a href="/">Repositories</a>{{with .Repo}} / <a href="/{{.Name}}">{{.Name}}</a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}{{if .ForkOf}} <span class="note">fork of <a href="/{{.ForkOf}}">{{.ForkOf}}</a></span>{{end}}{{end}}</div>
 <form class="search" role="search" aria-label="Repositories" method="get" action="/"><label for="site-q" class="visually-hidden">Search repositories</label><input id="site-q" name="q" type="search" value="{{if eq .Section "home"}}{{.Query}}{{end}}" placeholder="Search repositories"></form>
 </div>
 {{end}}
 
 {{define "navigation"}}
 <nav aria-label="Workspace">
-<a href="/" {{if eq .Section "home"}}aria-current="page"{{end}}>{{template "icon" "projects"}}All projects</a>
+<a href="/" {{if eq .Section "home"}}aria-current="page"{{end}}>{{template "icon" "projects"}}All repositories</a>
 {{if .IsOwner}}<a href="/-/new" {{if eq .Section "new"}}aria-current="page"{{end}}>{{template "icon" "plus"}}New repository</a>{{end}}
 </nav>
 {{with .Repo}}
@@ -42,7 +49,7 @@
 <a href="/{{.Name}}/releases" {{if eq $.Section "releases"}}aria-current="page"{{end}}>{{template "icon" "release"}}Releases</a>
 {{if .Admin}}
 <a href="/{{.Name}}/activity" {{if eq $.Section "activity"}}aria-current="page"{{end}}>{{template "icon" "activity"}}Activity</a>
-<a href="/{{.Name}}/settings" {{if eq $.Section "settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}Project settings</a>
+<a href="/{{.Name}}/settings" {{if eq $.Section "settings"}}aria-current="page"{{end}}>{{template "icon" "settings"}}Repository settings</a>
 {{end}}
 </nav>
 {{end}}
@@ -62,6 +69,9 @@
 {{if eq . "projects"}}<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
 {{else if eq . "plus"}}<path d="M4 12h16M12 4v16"/>
 {{else if eq . "folder"}}<path d="M2 5h8l2 3h10v12H2z"/>
+{{else if eq . "menu"}}<path d="M3 6h18M3 12h18M3 18h18"/>
+{{else if eq . "code"}}<path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18"/>
+{{else if eq . "download"}}<path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/>
 {{else if eq . "file"}}<path d="M5 2h9l5 5v15H5zM14 2v6h5"/>
 {{else if eq . "commit"}}<circle cx="12" cy="12" r="5"/><path d="M2 12h5m10 0h5"/>
 {{else if eq . "branch"}}<circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 3v12c0-5 12 1 12-6"/>

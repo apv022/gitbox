@@ -22,9 +22,9 @@ func TestWorkspaceNavigation(t *testing.T) {
 	own := ownerCred(t, f)
 	b.login(own)
 	for path, want := range map[string][]string{
-		"/sample":          {"Project settings", "Instance settings", "git push origin master", s.url + "/sample.git", "No default branch"},
+		"/sample":          {"Repository settings", "Instance settings", "git push origin master", s.url + "/sample.git", "No default branch"},
 		"/sample/branches": {`href="/sample/branches" aria-current="page"`},
-		"/sample/settings": {"repos/sample.git", "Project settings"},
+		"/sample/settings": {"repos/sample.git", "Repository settings"},
 		"/-/admin":         {s.url, "GitHub and other mirrors"},
 		"/-/tokens":        {"Access tokens", "New token"},
 		"/?q=unmatched":    {"No matching repositories"},
@@ -120,7 +120,19 @@ func TestGitHubWorkspaceForms(t *testing.T) {
 	}
 	s.f.github.replace("demo", nil, &githubLink{token: "mock-secret", view: githubView{Destination: "fixture/demo", URL: "https://example.invalid/fixture/demo", Visibility: "public", LastPush: "sample-push"}})
 	body = page()
-	for _, want := range []string{"Anyone can read", "sample-push", "Disconnect fixture/demo", `name="destination" value="fixture/demo"`, `name="visibility" value="public"`} {
+	if !strings.Contains(body, "No eligible branch") || strings.Contains(body, "github-push") || !strings.Contains(body, "sample-push") {
+		t.Fatal("empty repository must retain the push record without a push action")
+	}
+	credential := ownerCred(t, s.f)
+	wc := s.clone(credential, "demo")
+	commit := commitFile(t, s, wc, "test", "one", "first")
+	s.must(credential, wc, "push", "origin", "HEAD:main", "HEAD:feature/notes")
+	old := s.f.github.get("demo")
+	connected := *old
+	connected.view.LastPush = "feature/notes " + commit + " 2026-12-25T12:03:12Z"
+	s.f.github.replace("demo", old, &connected)
+	body = page()
+	for _, want := range []string{"Anyone can read", "25 Dec 2026 · 12:03 UTC", "<code>" + commit[:10] + "</code>", "Full commit ID <code>" + commit + "</code>", `<option value="feature/notes">`, `<option value="main">`, "Disconnect fixture/demo", `name="destination" value="fixture/demo"`, `name="visibility" value="public"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
