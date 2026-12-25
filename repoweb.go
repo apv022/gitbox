@@ -505,6 +505,30 @@ func (f *Forge) settingsPage(q *rq, rv *repoView, action string, data map[string
 		q.fail(fail("forbidden", "admin access required"))
 		return
 	}
+	canGitHub := f.isOwner(q.p) && ((q.sol && q.p.Owner) || (!q.sol && q.r.TLS != nil && q.p.Via == "session"))
+	data["CanGitHub"] = canGitHub
+	if canGitHub {
+		if link := f.github.get(rv.Name); link != nil {
+			data["GitHub"] = link.view
+		}
+	}
+	if strings.HasPrefix(action, "github-") {
+		if !canGitHub {
+			q.fail(fail("forbidden", "open as owner through Sol or a direct HTTPS session"))
+			return
+		}
+		q.r.Body = http.MaxBytesReader(q.w, q.r.Body, 8192)
+		if !q.post() {
+			return
+		}
+		_, err := f.githubOp(q.ctx(), q.p, strings.TrimPrefix(action, "github-"), githubArgs{Name: rv.Name, Destination: q.form("destination"), Visibility: q.form("visibility"), Branch: q.form("branch")}, q.form("token"), false)
+		if err != nil {
+			q.fail(err)
+			return
+		}
+		q.redirect("/" + rv.Name + "/settings")
+		return
+	}
 	if q.r.Method == http.MethodPost {
 		if !q.post() {
 			return

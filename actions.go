@@ -76,6 +76,33 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		return map[string]any{"done": what, "target": v}
 	}
 
+	for _, op := range []string{"connect", "push", "disconnect"} {
+		reg("git.github."+op, func(ctx context.Context, p principal, c sol.Call) (any, error) {
+			var in githubArgs
+			if err := args(c, &in); err != nil {
+				return nil, err
+			}
+			view, err := f.githubOp(ctx, p, op, in, "", c.DryRun)
+			if err != nil {
+				return nil, err
+			}
+			return done(c.DryRun, "github."+op, view), nil
+		})
+	}
+	reg("git.runner.grant", func(ctx context.Context, p principal, c sol.Call) (any, error) {
+		var in struct{ Name, User string }
+		if err := args(c, &in); err != nil {
+			return nil, err
+		}
+		token, err := f.grantRunner(p, in.Name, in.User, c.DryRun)
+		if err != nil {
+			return nil, err
+		}
+		if c.DryRun {
+			return done(true, "grant Git runner access", in), nil
+		}
+		return map[string]string{"user": in.User, "token": token}, nil
+	})
 	reg("git.list", func(ctx context.Context, p principal, c sol.Call) (any, error) {
 		names := []string{}
 		for _, r := range f.visibleRepos(p, "") {

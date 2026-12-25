@@ -244,6 +244,7 @@ type Config struct {
 // Forge holds a data folder: repos/ (bare repositories, owned by system Git), forge/ (state,
 // config and activity), releases/ (asset files) and hooks/ (the policy hook).
 type Forge struct {
+	github      githubStore
 	root, repos string
 	cfg         Config
 	exe         string
@@ -576,6 +577,9 @@ func (st *state) role(p principal, repo string) Role {
 				}
 			}
 		}
+	}
+	if p.Via == "runner" && r > RoleWrite {
+		r = RoleWrite
 	}
 	if r > RoleRead && (p.Agent || !p.Write) {
 		r = RoleRead
