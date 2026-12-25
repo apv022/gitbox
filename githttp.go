@@ -26,6 +26,14 @@ var gitProtocol = regexp.MustCompile(`^[A-Za-z0-9=:,._-]{1,64}$`)
 // and token) or a session cookie. Sol headers are never trusted here.
 func (f *Forge) webPrincipal(r *http.Request) (principal, bool, error) {
 	if user, pass, ok := r.BasicAuth(); ok {
+		if strings.HasPrefix(pass, "rbg_") {
+			if m := gitPath.FindStringSubmatch(r.URL.Path); m != nil {
+				if p, ok := f.runnerPrincipal(user, pass, m[1]); ok {
+					return p, true, nil
+				}
+			}
+			return principal{}, false, fail("unauthorized", "bad credentials")
+		}
 		p, ok := f.checkToken(user, pass)
 		if !ok {
 			return principal{}, false, fail("unauthorized", "bad credentials")

@@ -292,24 +292,12 @@ Data lives in `$SOL_APP_DATA` (`repos/`, `forge/`, `releases/`, `hooks/`). Every
 takes `--dry-run`. `ritbox help` lists the host commands; `ritbox admin -data DIR ...` changes a
 data folder directly (a running Gitbox picks the change up).
 
-### Private anchor: your own devices over Solnet
+### Private anchor and Raygent
 
-Clone and push from your other devices without exposing anything:
-
-```sh
-# on the anchor
-ritbox admin -data "$SOL_APP_DATA" config -http 127.0.0.1:8080 -url http://<anchor>.sol:8080
-ritbox admin -data "$SOL_APP_DATA" token -name laptop -write     # prints the token once
-sol service add git-http 8080 --http                             # your own devices only
-sol restart
-# on each device
-sol do sol.solnet.set --state on --proxy 1055
-git -c http.proxy=socks5h://127.0.0.1:1055 clone http://<anchor>.sol:8080/demo.git
-```
-
-Git asks for the user name (`owner`) and the token; a credential helper can keep it.
-`sol://` remotes through `git-remote-sol` (a symlink to `ritbox`) work in the tests but not yet
-from a shell on a real node: see TASKS.md.
+See [Homelab setup](HOMELAB.md) for read-only storage checks, the
+existing Solnet listener, an owner-issued Git-only grant and ordinary
+`git push origin master`. GitHub publication is a separate explicit
+owner operation. `sol://` shell remotes still depend on Sol support (TASKS.md).
 
 ### Optional HTTPS front door on your domain
 
@@ -338,7 +326,7 @@ RITBOX_IMPORT_TOKEN=... ritbox import-meta -data DIR -name app -from github -api
 #   Forgejo: -from forgejo -api https://forgejo.example.com/api/v1
 ```
 
-The source stays as it is; nothing is pushed back, so GitHub can stay a remote for as long as
+Import and sync never push back. GitHub can stay a remote for as long as
 you like. A mirror refuses pushes until an admin detaches it
 (`sol do git.repo.set --name app --detach_mirror true`).
 

@@ -4,6 +4,7 @@
  "version": "0.3.0",
  "exec": "ritbox",
  "ui": "/",
+ "paired_ui": true,
  "description": "A private-by-default Git forge on a Sol node: repositories, invitations, pull requests and signed releases.",
  "scopes": [
   "actions"
@@ -12,6 +13,83 @@
   "any"
  ],
  "actions": [
+  {
+   "name": "git.runner.grant",
+   "description": "Issue a seven-day smart HTTP token for one repository writer, creating the account if new",
+   "input": {
+    "type": "object",
+    "required": ["name", "user"],
+    "properties": {
+     "name": {"type": "string"},
+     "user": {"type": "string"}
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.github.connect",
+   "description": "Refresh a GitHub connection made privately in Settings. Never supply a token here.",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "destination"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "destination": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.github.push",
+   "description": "Push one branch to the confirmed GitHub repository and visibility without force",
+   "input": {
+    "type": "object",
+    "required": [
+     "name",
+     "destination",
+     "visibility",
+     "branch"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "destination": {
+      "type": "string"
+     },
+     "visibility": {
+      "type": "string"
+     },
+     "branch": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
+  {
+   "name": "git.github.disconnect",
+   "description": "Forget the in-memory GitHub connection",
+   "input": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "effect": "write"
+  },
   {
    "name": "git.list",
    "description": "List repositories",

@@ -169,7 +169,7 @@ git push origin master</pre>
 {{define "repo"}}{{template "head" .}}
 <h1>{{.Repo.Name}}</h1>
 {{with .Repo.Description}}<p class="note">{{.}}</p>{{end}}
-{{if not .Ref}}<p>No default branch to display. <a href="/{{.Repo.Name}}/branches">Check branches</a></p>{{end}}
+{{if not .Ref}}<p>No default branch to display. If you pushed master first, clone with <code>git clone --branch master</code> followed by the remote URL. <a href="/{{.Repo.Name}}/branches">Check branches</a></p>{{end}}
 {{template "clone" .}}
 {{if .Ref}}
 <div class="bar">
@@ -384,7 +384,10 @@ git push origin master</pre>
 
 {{define "settings"}}{{template "head" .}}
 <h1>Project settings</h1>
-{{if .CanGitHub}}<p><a href="#github">GitHub · {{if .GitHub}}Connected{{else}}Disconnected{{end}}</a> · <a href="#general">General</a> · <a href="#members">Members</a></p>{{end}}
+<nav aria-label="Project settings" class="settings-links">
+{{if .CanGitHub}}<a href="#github">GitHub · {{if .GitHub}}Connected{{else}}Disconnected{{end}}</a>{{end}}
+<a href="#general">General</a><a href="#members">Members</a>
+</nav>
 <p class="panel">Storage · <code>repos/{{.Repo.Name}}.git</code> in instance data{{if .Meta.Mirror}} · Read-only mirror{{end}}</p>
 {{if .Meta.Mirror}}
 <h2>{{if .GitHubMirror}}GitHub mirror{{else}}Mirror{{end}}</h2>
@@ -412,8 +415,8 @@ git push origin master</pre>
 <button>Save</button>
 </form>
 <h2 id="members">Members</h2>
-<table><caption class="visually-hidden">Members</caption><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Change</th></tr></thead><tbody>
-{{range .Members}}<tr><td>{{.Name}}</td><td>{{role .Role}}</td><td><form method="post" action="/{{$.Repo.Name}}/settings/member" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}"><label for="mr-{{.Name}}" class="visually-hidden">Role for {{.Name}}</label><select id="mr-{{.Name}}" name="role"><option value="reader">reader</option><option value="writer">writer</option><option value="admin">admin</option><option value="none">remove</option></select> <button>Apply</button></form></td></tr>
+<table class="tokens"><caption class="visually-hidden">Members</caption><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Change</th></tr></thead><tbody>
+{{range .Members}}<tr><td data-label="User">{{.Name}}</td><td data-label="Role">{{role .Role}}</td><td data-label="Change"><form method="post" action="/{{$.Repo.Name}}/settings/member" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}"><label for="mr-{{.Name}}" class="visually-hidden">Role for {{.Name}}</label><select id="mr-{{.Name}}" name="role"><option value="reader">reader</option><option value="writer">writer</option><option value="admin">admin</option><option value="none">remove</option></select> <button>Apply</button></form></td></tr>
 {{else}}<tr><td colspan="3">No members yet.</td></tr>{{end}}</tbody></table>
 <h3>Invite someone</h3>
 <form method="post" action="/{{.Repo.Name}}/settings/invite" class="stack">
@@ -423,8 +426,8 @@ git push origin master</pre>
 <label for="idays">Days valid</label><input id="idays" name="days" type="number" min="1" max="30" value="7">
 <button>Make invitation</button>
 </form>
-{{with .Invites}}<table><caption>Open invitations</caption><thead><tr><th scope="col">ID</th><th scope="col">Role</th><th scope="col">For</th><th scope="col">Expires</th><th scope="col">Revoke</th></tr></thead><tbody>
-{{range .}}<tr><td class="mono">{{.ID}}</td><td>{{role .Role}}</td><td>{{.User}}</td><td>{{date .Expires}}</td><td><form method="post" action="/{{$.Repo.Name}}/settings/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button>Revoke {{.ID}}</button></form></td></tr>{{end}}
+{{with .Invites}}<table class="tokens"><caption>Open invitations</caption><thead><tr><th scope="col">ID</th><th scope="col">Role</th><th scope="col">For</th><th scope="col">Expires</th><th scope="col">Revoke</th></tr></thead><tbody>
+{{range .}}<tr><td data-label="ID" class="mono">{{.ID}}</td><td data-label="Role">{{role .Role}}</td><td data-label="For">{{.User}}</td><td data-label="Expires">{{date .Expires}}</td><td data-label="Revoke"><form method="post" action="/{{$.Repo.Name}}/settings/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button>Revoke {{.ID}}</button></form></td></tr>{{end}}
 </tbody></table>{{end}}
 <h2>Protected branches</h2>
 <p class="note">Direct pushes and deletions of protected branches are refused; changes arrive through reviewed pull requests. Force pushes, ref deletions and moving tags are refused everywhere.</p>

@@ -5,6 +5,16 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
+## GitBox origin and optional GitHub publication
+
+- [HOMELAB.md](HOMELAB.md) covers the live data check, Solnet, runner grant,
+  credential helper and branch checks. Keep Sol stream agent writes refused.
+- Project settings now use the owner-only GitHub view. Connect, confirm a
+  branch and destination, then push separately. Disconnect forgets the
+  in-memory connection. Reconnect after restart.
+- Verify on a paired device and inside the deployed runner before rollout.
+  No token belongs in the checkout or action input. No live publication test.
+
 ## Ritbox forge: where it stands (2026-12-15)
 
 APV assigned this pass outside Codex. Commits on `feature/repositories`: 99b901b (forge, HTTPS

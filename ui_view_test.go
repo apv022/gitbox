@@ -92,3 +92,44 @@ func TestDisplayRemote(t *testing.T) {
 		}
 	}
 }
+
+func TestGitHubWorkspaceForms(t *testing.T) {
+	s := newSite(t, nil)
+	if err := s.f.createRepo(context.Background(), owner(), "demo", "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	b := s.browser()
+	b.login(ownerCred(t, s.f))
+	_, body := b.get("/demo/settings")
+	if strings.Contains(body, "github-connect") || !strings.Contains(body, "direct HTTPS") {
+		t.Fatal("exposed GitHub credentials over HTTP")
+	}
+	h := s.f.solHandler()
+	page := func() string {
+		r := httptest.NewRequest("GET", "/demo/settings", nil)
+		r.Header.Set("Sol-Self", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 || strings.Contains(w.Body.String(), "mock-secret") {
+			t.Fatal("invalid settings page")
+		}
+		return w.Body.String()
+	}
+	if html := page(); !strings.Contains(html, `action="/demo/settings/github-connect"`) || !strings.Contains(html, `name="token" type="password" autocomplete="off"`) || strings.Contains(html, "github-push") {
+		t.Fatal("invalid disconnected form")
+	}
+	s.f.github.replace("demo", nil, &githubLink{token: "mock-secret", view: githubView{Destination: "fixture/demo", URL: "https://example.invalid/fixture/demo", Visibility: "public", LastPush: "sample-push"}})
+	body = page()
+	for _, want := range []string{"Anyone can read", "sample-push", "Disconnect fixture/demo", `name="destination" value="fixture/demo"`, `name="visibility" value="public"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, op := range []string{"push", "disconnect"} {
+		_, rest, ok := strings.Cut(body, `action="/demo/settings/github-`+op+`"`)
+		form, _, _ := strings.Cut(rest, "</form>")
+		if !ok || !strings.Contains(form, s.f.mac("sol")) {
+			t.Errorf("%s missing csrf", op)
+		}
+	}
+}

@@ -28,7 +28,6 @@ func (q *rq) setView(page string, data map[string]any) {
 	}
 	if repo, ok := data["Repo"].(*repoView); ok {
 		if page == "settings" {
-			_, data["HasGitHubSettings"] = data["CanGitHub"]
 			source := displayRemote(repo.Mirror, false)
 			data["SourceURL"] = source
 			data["GitHubMirror"] = strings.HasPrefix(strings.ToLower(source), "https://github.com/")

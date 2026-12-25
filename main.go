@@ -154,6 +154,7 @@ const usage = `ritbox: a Git forge for a Sol node
       import   -name NAME -source URL|PATH          mirror a repository (read-only until detached)
       sync     -name NAME [-prune]
       list
+      runner-grant -name REPO -user USER   issue seven-day Git-only writer token
       ci-enroll -name REPO           create one short-lived runner token (local only)
       ci-revoke -name REPO           revoke the runner and cancel active jobs
   ritbox backup  -data DIR -out FILE                  consistent snapshot (keep it private)
@@ -316,6 +317,15 @@ func (f *Forge) adminCommand(cmd string, args []string) (any, error) {
 	ctx := context.Background()
 	p := owner()
 	switch cmd {
+	case "runner-grant":
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		token, err := f.grantRunner(p, *name, *user, *dry)
+		if err != nil || *dry {
+			return map[string]any{"dry_run": *dry, "repository": *name, "user": *user}, err
+		}
+		return map[string]string{"user": *user, "token": token}, nil
 	case "ci-enroll":
 		if err := fs.Parse(args); err != nil {
 			return nil, err
