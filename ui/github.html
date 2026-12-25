@@ -1,0 +1,39 @@
+{{define "github"}}
+{{if .CanGitHub}}
+<section aria-labelledby="github">
+<h2 id="github">GitHub</h2>
+{{with .GitHub}}
+<p><span class="badge" data-state="success">Connected</span> <a href="{{.URL}}" rel="noreferrer">{{.Destination}}</a> · {{.Visibility}}</p>
+{{with .LastPush}}<p>Last push <code>{{.}}</code></p>{{else}}<p class="note">No recorded push on this connection.</p>{{end}}
+<form method="post" action="/{{$.Repo.Name}}/settings/github-push" class="stack">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="destination" value="{{.Destination}}">
+<input type="hidden" name="visibility" value="{{.Visibility}}">
+<label for="gh-branch">Local branch in {{$.Repo.Name}}</label>
+<input id="gh-branch" name="branch" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="gh-warning">
+<p id="gh-warning" {{if eq .Visibility "public"}}class="error"{{end}}>This sends the branch and its reachable commit history to the same branch in {{.Destination}}. {{if eq .Visibility "public"}}Anyone can read this public repository. {{end}}Check the history for secrets before pushing.</p>
+<label class="check"><input type="checkbox" required> I’ve reviewed the branch and {{.Visibility}} destination.</label>
+<button>Push branch to GitHub</button>
+</form>
+<form method="post" action="/{{$.Repo.Name}}/settings/github-disconnect">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button class="danger">Disconnect GitHub</button>
+</form>
+<p class="note">Disconnecting forgets this token in Gitbox. To revoke it, use GitHub. Reconnect after a Gitbox restart.</p>
+{{else}}
+<p>Disconnected. Connect an existing repository to push individual branches manually.</p>
+<form method="post" action="/{{.Repo.Name}}/settings/github-connect" class="stack" autocomplete="off">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="gh-destination">GitHub owner/repository</label>
+<input id="gh-destination" name="destination" required placeholder="owner/project" autocapitalize="none" spellcheck="false">
+<label for="gh-token">Fine-grained GitHub access token</label>
+<input id="gh-token" name="token" type="password" autocomplete="off" required aria-describedby="gh-scope">
+<p class="note" id="gh-scope">Limit the token to this destination with Contents read and write and Metadata read. Gitbox keeps it in memory until disconnect or restart. Connecting sends no commits.</p>
+<button>Connect GitHub</button>
+</form>
+{{end}}
+</section>
+{{else if and .IsOwner .HasGitHubSettings}}
+<p class="note">For GitHub settings, open this project as the owner in Sol or sign in over direct HTTPS.</p>
+{{end}}
+{{end}}

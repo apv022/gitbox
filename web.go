@@ -199,6 +199,7 @@ func (q *rq) render(status int, page string, data map[string]any) {
 		site = "Gitbox"
 	}
 	data["Site"] = site
+	q.setView(page, data)
 	data["CSRF"] = q.csrf
 	data["Sol"] = q.sol
 	data["Signed"] = !q.p.anonymous()

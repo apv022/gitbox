@@ -1,45 +1,3 @@
-{{define "head"}}<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Title}} · {{.Site}}</title>
-<link rel="icon" type="image/svg+xml" href="/-/mark.svg">
-<link rel="stylesheet" href="/-/style.css">
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="top">
-<nav aria-label="Site">
-<a class="brand" href="/"><img src="/-/mark.svg" width="31" height="31" alt=""><span>{{.Site}}</span></a>
-<form class="search" role="search" aria-label="Repositories" method="get" action="/"><label for="site-q" class="visually-hidden">Search repositories</label><input id="site-q" name="q" type="search" placeholder="Search repositories"></form>
-<ul>
-{{if .IsOwner}}<li><a href="/-/new">New repository</a></li><li><a href="/-/admin">Admin</a></li>{{end}}
-{{if .Signed}}<li><a href="/-/tokens">Tokens</a></li>{{if not .Sol}}<li><a href="/-/account">{{.Me}}</a></li><li><form method="post" action="/-/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form></li>{{end}}
-{{else}}<li><a href="/-/login">Sign in</a></li>{{end}}
-</ul>
-</nav>
-{{with .Repo}}
-<div class="repohead">
-<p class="crumb"><a href="/{{.Name}}"><strong>{{.Name}}</strong></a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}{{if .ForkOf}} <span class="note">fork of <a href="/{{.ForkOf}}">{{.ForkOf}}</a></span>{{end}}</p>
-<nav aria-label="Repository">
-<ul class="tabs">
-<li><a href="/{{.Name}}">Code</a></li>
-<li><a href="/{{.Name}}/commits">History</a></li>
-<li><a href="/{{.Name}}/branches">Branches</a></li>
-<li><a href="/{{.Name}}/tags">Tags</a></li>
-<li><a href="/{{.Name}}/issues">Issues</a></li>
-<li><a href="/{{.Name}}/pulls">Pull requests</a></li>
-<li><a href="/{{.Name}}/releases">Releases</a></li>
-{{if .Admin}}<li><a href="/{{.Name}}/settings">Settings</a></li><li><a href="/{{.Name}}/activity">Activity</a></li>{{end}}
-</ul>
-</nav>
-</div>
-{{end}}
-</header>
-<main id="main">
-{{end}}
-
 {{define "foot"}}
 </main>
 </body>
@@ -53,13 +11,17 @@
 {{template "foot" .}}{{end}}
 
 {{define "home"}}{{template "head" .}}
-<div class="page-intro"><span class="eyebrow">Workspace</span><h1>Repositories</h1><p class="note">Browse code, track issues, and review changes.</p></div>
+<div class="bar"><h1>Repositories <span class="badge">{{len .Repos}}</span></h1>{{if .IsOwner}}<a class="primary" href="/-/new">New repository</a>{{end}}</div>
 {{if .Query}}<p>Results for “{{.Query}}”. <a href="/">Show all</a></p>{{end}}
 {{if .Repos}}
-<ul class="list repo-grid">
-{{range .Repos}}<li><a href="/{{.Name}}"><strong>{{.Name}}</strong></a> <span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}} <span class="note">{{role .Role}}</span>{{with .Description}}<p class="note">{{.}}</p>{{end}}</li>
-{{end}}</ul>
-{{else}}<p>No repositories to show.{{if not .Signed}} Sign in to see private repositories you were invited to.{{end}}</p>{{end}}
+<ul class="projects">
+{{range .Repos}}<li>
+<div><a href="/{{.Name}}">{{template "icon" "release"}}<strong>{{.Name}}</strong></a>
+<span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}
+{{with .Description}}<p class="note">{{.}}</p>{{end}}</div>
+<span class="note">{{role .Role}}</span>
+</li>{{end}}</ul>
+{{else}}<p class="panel">{{if .Query}}No matching repositories.{{else}}No repositories to show.{{if not .Signed}} Sign in to see private repositories you were invited to.{{end}}{{end}}</p>{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "login"}}{{template "head" .}}
@@ -95,18 +57,19 @@
 <h1>{{if .Welcome}}Welcome, {{.User}}{{else}}New token{{end}}</h1>
 <p>This is your token. It is shown only once: keep it in a password manager. Use it as the password for HTTPS Git and to sign in.</p>
 <p><label for="tok">Token for {{.User}}</label><input id="tok" readonly value="{{.Token}}" class="mono wide"></p>
-{{with .Clone}}<p>Git will ask for your user name and this token, for example on <code>git clone {{.}}</code>.</p>{{end}}
+{{with .Clone}}<p>Git will ask for your user name and this token, for example on <code>git clone '{{.}}'</code>.</p>{{end}}
 <p><a href="/">Continue</a></p>
 {{template "foot" .}}{{end}}
 
 {{define "tokens"}}{{template "head" .}}
-<h1>Tokens</h1>
-<table>
+<h1>Access tokens</h1>
+<p>Use Gitbox tokens for Gitbox sign-in and HTTPS Git. Choose only the repositories and access you need.</p>
+<table class="tokens">
 <caption>Your tokens{{if .Owner}} (as owner, everyone's){{end}}</caption>
 <thead><tr><th scope="col">Name</th><th scope="col">User</th><th scope="col">Access</th><th scope="col">Expires</th><th scope="col">State</th></tr></thead>
 <tbody>
-{{range .Tokens}}<tr><td>{{.Name}} <span class="note mono">{{.ID}}</span></td><td>{{.User}}</td><td>{{if .Write}}read and write{{else}}read only{{end}}{{with .Repos}}; only {{join . ", "}}{{end}}</td><td>{{date .Expires}}</td>
-<td>{{if .Revoked}}revoked{{else}}<form method="post" action="/-/tokens"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="revoke" value="{{.ID}}"><button aria-label="Revoke token {{.Name}} {{.ID}}">Revoke</button></form>{{end}}</td></tr>
+{{range .Tokens}}<tr><td data-label="Name">{{.Name}} <span class="note mono">{{.ID}}</span></td><td data-label="User">{{.User}}</td><td data-label="Access">{{if .Write}}read and write{{else}}read only{{end}}{{with .Repos}}; only {{join . ", "}}{{end}}</td><td data-label="Expires">{{date .Expires}}</td>
+<td data-label="State">{{if .Revoked}}revoked{{else}}<form method="post" action="/-/tokens"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="revoke" value="{{.ID}}"><button aria-label="Revoke token {{.Name}} {{.ID}}">Revoke</button></form>{{end}}</td></tr>
 {{else}}<tr><td colspan="5">No tokens.</td></tr>{{end}}
 </tbody>
 </table>
@@ -147,7 +110,14 @@
 {{template "foot" .}}{{end}}
 
 {{define "admin"}}{{template "head" .}}
-<h1>Administration</h1>
+<h1>Instance settings</h1>
+<div class="panel">
+<strong>Signed in as {{.Me}}</strong> · {{if .Sol}}Sol{{else}}Web{{end}}
+<p>Web remote · {{with .WebBase}}<code>{{.}}</code>{{else}}No usable URL configured{{end}}</p>
+<p>Repositories live in <code>repos/</code> under this instance’s data directory on the host (Sol uses <code>$SOL_APP_DATA</code>, standalone uses <code>-data</code>). Releases are in <code>releases/</code>.</p>
+<a href="#mirror">GitHub and other mirrors</a> · <a href="#accounts">Accounts</a> · <a href="/-/tokens">Access tokens</a>
+</div>
+<h2 id="accounts">Administration</h2>
 <div class="admin-table" role="region" aria-label="Accounts" tabindex="0">
 <table>
 <caption>Accounts</caption>
@@ -159,11 +129,12 @@
 {{end}}</tbody>
 </table>
 </div>
-<h2>Import a mirror</h2>
+<h2 id="mirror">Import a mirror</h2>
+<p>Use a public GitHub or other HTTPS repository URL. Mirrors are read-only until detached in project settings. Keep tokens out of the URL.</p>
 <form method="post" action="/-/admin" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="import">
 <label for="in">New repository name</label><input id="in" name="name" required>
-<label for="is">Source (https URL without credentials)</label><input id="is" name="source" required>
+<label for="is">Source (https URL without credentials)</label><input id="is" name="source" placeholder="https://github.com/owner/project.git" required>
 <button>Import</button>
 </form>
 <h2>Recent activity</h2>
@@ -179,32 +150,45 @@
 {{template "events" .Activity}}
 {{template "foot" .}}{{end}}
 
-{{define "clone"}}<div class="clone"><h2 class="small">Clone</h2>
-<p><label for="https-url">HTTPS</label> <input id="https-url" readonly value="git clone {{.Clone}}" class="mono wide"></p>
-{{with .SolClone}}<p><label for="sol-url">Sol (your devices)</label> <input id="sol-url" readonly value="git clone {{.}}" class="mono wide"></p>{{end}}
-</div>{{end}}
+{{define "clone"}}
+<details class="panel" {{if not .Ref}}open{{end}}>
+<summary>Clone{{if and .Repo.Writer (not .Repo.Mirror)}} or push{{end}}</summary>
+{{with .WebRemote}}<p><label for="web-url">Web remote</label><input id="web-url" readonly value="git clone '{{.}}'" class="mono wide"></p>
+<p class="note">For HTTPS authentication, use your Gitbox user name and a {{if $.Signed}}<a href="/-/tokens">Gitbox token</a>{{else}}Gitbox token{{end}} as the password. Keep credentials out of the URL.</p>{{end}}
+{{with .DeviceRemote}}<p><label for="sol-url">Sol devices with git-remote-sol</label><input id="sol-url" readonly value="git clone '{{.}}'" class="mono wide"></p>{{end}}
+{{if not (or .WebRemote .DeviceRemote)}}<p>No usable clone URL configured. Ask the instance owner for a remote.</p>{{end}}
+{{if .Repo.Mirror}}<p>This mirror is read-only.</p>
+{{else if and .Repo.Writer (or .WebRemote .DeviceRemote)}}
+<p>For a local <code>master</code> branch with no origin, add the remote once. Use your branch name if different. Branch rules apply.</p>
+<pre tabindex="0">git remote add origin '{{or .WebRemote .DeviceRemote}}'
+git push origin master</pre>
+<p class="note">Already have an origin? Use <code>gitbox</code> in place of <code>origin</code> in both commands.</p>
+{{end}}
+</details>{{end}}
 
 {{define "repo"}}{{template "head" .}}
 <h1>{{.Repo.Name}}</h1>
-{{with .Repo.Description}}<p>{{.}}</p>{{end}}
-{{template "clone" .Repo}}
+{{with .Repo.Description}}<p class="note">{{.}}</p>{{end}}
+{{if not .Ref}}<p>No default branch to display. <a href="/{{.Repo.Name}}/branches">Check branches</a></p>{{end}}
+{{template "clone" .}}
 {{if .Ref}}
-<p>Branch <strong>{{.Ref}}</strong>{{with .Last}} · last commit <a href="/{{$.Repo.Name}}/commit/{{.ID}}">{{.Short}}</a> {{.Subject}} ({{.Author}}, {{date .Time}}){{end}}
-· <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}">Download tar.gz</a> · <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}&amp;format=zip">zip</a></p>
+<div class="bar">
+<a class="branch" href="/{{.Repo.Name}}/branches">{{template "icon" "branch"}}{{.Ref}}</a>
+<span>Download <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}">tar.gz</a> · <a href="/{{.Repo.Name}}/archive?ref={{.Ref}}&amp;format=zip">zip</a></span>
+</div>
+{{with .Last}}<div class="latest"><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}} · {{date .Time}}</span></div>{{end}}
 {{template "entries" .}}
 {{with .Readme}}<section aria-labelledby="readme-h"><h2 id="readme-h">{{$.ReadmeName}}</h2>{{if markdownFile $.ReadmeName}}<div class="readme markdown">{{markdown .}}</div>{{else}}<pre class="readme">{{.}}</pre>{{end}}{{if $.ReadmeCut}}<p class="note">Cut short.</p>{{end}}</section>{{end}}
-{{else}}<p>This repository is empty. Push a branch to it:</p>
-<pre class="mono">git remote add origin {{.Repo.Clone}}
-git push origin main</pre>{{end}}
+{{end}}
 {{if and .Signed .Repo.Forks}}<details><summary>Fork this repository</summary>
 <form method="post" action="/{{.Repo.Name}}/fork" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="fk">Name of your fork</label><input id="fk" name="name" required><button>Fork</button></form></details>{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "entries"}}<table class="files"><caption class="visually-hidden">Files</caption><thead><tr><th scope="col">Name</th><th scope="col">Size</th></tr></thead><tbody>
-{{range .Entries}}<tr><td>{{if eq .Type "tree"}}<a href="/{{$.Repo.Name}}/tree?ref={{$.Ref}}&amp;path={{.Path}}">{{.Name}}/</a>{{else if eq .Type "blob"}}<a href="/{{$.Repo.Name}}/blob?ref={{$.Ref}}&amp;path={{.Path}}">{{.Name}}</a>{{else}}{{.Name}} <span class="note">({{.Type}})</span>{{end}}</td><td>{{if eq .Type "blob"}}{{size .Size}}{{end}}</td></tr>
+{{range .Entries}}<tr><td>{{if eq .Type "tree"}}<a href="/{{$.Repo.Name}}/tree?ref={{$.Ref}}&amp;path={{.Path}}">{{template "icon" "folder"}}{{.Name}}/</a>{{else if eq .Type "blob"}}<a href="/{{$.Repo.Name}}/blob?ref={{$.Ref}}&amp;path={{.Path}}">{{template "icon" "file"}}{{.Name}}</a>{{else}}{{.Name}} <span class="note">({{.Type}})</span>{{end}}</td><td>{{if eq .Type "blob"}}{{size .Size}}{{end}}</td></tr>
 {{end}}</tbody></table>{{end}}
 
-{{define "path"}}<p class="crumb"><a href="/{{.Repo.Name}}/tree?ref={{.Ref}}">{{.Repo.Name}}</a>{{range crumbs .Path}} / <a href="/{{$.Repo.Name}}/tree?ref={{$.Ref}}&amp;path={{.Path}}">{{.Name}}</a>{{end}} <span class="note">at {{.Ref}}</span></p>{{end}}
+{{define "path"}}<p class="crumb"><a href="/{{.Repo.Name}}/tree?ref={{.Ref}}">{{.Repo.Name}}</a>{{$path := .Path}}{{if .IsBlob}}{{$path = dir .Path}}{{end}}{{range crumbs $path}} / <a href="/{{$.Repo.Name}}/tree?ref={{$.Ref}}&amp;path={{.Path}}">{{.Name}}</a>{{end}} <span class="note">at {{.Ref}}</span></p>{{end}}
 
 {{define "tree"}}{{template "head" .}}
 <h1>{{if .Path}}{{.Path}}{{else}}{{.Repo.Name}}{{end}}</h1>
@@ -217,7 +201,7 @@ git push origin main</pre>{{end}}
 <h1>{{.Path}}</h1>
 {{template "path" .}}
 <p>{{size .Size}}{{if .Repo.Public}} · <a href="/{{.Repo.Name}}/raw?ref={{.Commit}}&amp;path={{.Path}}">Raw (pinned commit)</a>{{end}} · <a href="/{{.Repo.Name}}/commits?ref={{.Ref}}&amp;path={{.Path}}">History</a></p>
-{{if .Binary}}<p>This file is binary. Use Raw to download it.</p>{{else}}
+{{if .Binary}}<p>This file is binary.{{if .Repo.Public}} Use Raw to download it.{{end}}</p>{{else}}
 <table class="code"><caption class="visually-hidden">Contents of {{.Path}}</caption><tbody>
 {{range $i, $l := .Lines}}<tr><th scope="row" class="ln">{{add $i 1}}</th><td><pre>{{$l}}</pre></td></tr>
 {{end}}</tbody></table>{{end}}
@@ -232,8 +216,8 @@ git push origin main</pre>{{end}}
 <nav aria-label="Pages"><p>{{with .Prev}}<a href="/{{$.Repo.Name}}/commits?ref={{$.Ref}}&amp;path={{$.Path}}&amp;page={{.}}">Newer</a> {{end}}{{if eq (printf "%v" .Prev) "0"}}<a href="/{{$.Repo.Name}}/commits?ref={{$.Ref}}&amp;path={{$.Path}}">Newer</a> {{end}}{{with .Next}}<a href="/{{$.Repo.Name}}/commits?ref={{$.Ref}}&amp;path={{$.Path}}&amp;page={{.}}">Older</a>{{end}}</p></nav>
 {{template "foot" .}}{{end}}
 
-{{define "diff"}}<pre class="diff" aria-label="Changes">{{range lines .}}<span class="{{.Class}}">{{.Text}}</span>
-{{end}}</pre>{{end}}
+{{define "diff"}}<pre class="diff" tabindex="0" role="region" aria-label="Changes">{{range lines .}}<span class="{{.Class}}">{{.Text}}
+</span>{{end}}</pre>{{end}}
 
 {{define "commit"}}{{template "head" .}}
 <h1>{{.C.Subject}}</h1>
@@ -255,8 +239,8 @@ git push origin main</pre>{{end}}
 
 {{define "refs"}}{{template "head" .}}
 <h1>{{if eq .Kind "branches"}}Branches{{else}}Tags{{end}}</h1>
-<table><caption class="visually-hidden">{{.Kind}}</caption><thead><tr><th scope="col">Name</th><th scope="col">Commit</th><th scope="col">Date</th><th scope="col">Message</th></tr></thead><tbody>
-{{range .Refs}}<tr><td><a href="/{{$.Repo.Name}}/tree?ref={{.Name}}">{{.Name}}</a>{{if eq $.Kind "branches"}} · <a href="/{{$.Repo.Name}}/compare?base={{$.Repo.Default}}&amp;head={{.Name}}">compare</a>{{end}}</td><td><a href="/{{$.Repo.Name}}/commit/{{.Commit}}" class="mono">{{short .Commit}}</a></td><td>{{date .Time}}</td><td>{{.Subject}}</td></tr>
+<table class="refs"><caption class="visually-hidden">{{.Kind}}</caption><thead><tr><th scope="col">Name</th><th scope="col">Commit</th><th scope="col">Date</th><th scope="col">Message</th></tr></thead><tbody>
+{{range .Refs}}<tr><td><a href="/{{$.Repo.Name}}/tree?ref={{.Name}}">{{.Name}}</a>{{if eq $.Kind "branches"}}{{if eq .Name $.Repo.Default}} <span class="badge">default</span>{{end}} · <a href="/{{$.Repo.Name}}/compare?base={{$.Repo.Default}}&amp;head={{.Name}}">compare</a>{{end}}</td><td><a href="/{{$.Repo.Name}}/commit/{{.Commit}}" class="mono">{{short .Commit}}</a></td><td>{{date .Time}}</td><td>{{.Subject}}</td></tr>
 {{else}}<tr><td colspan="4">None.</td></tr>{{end}}</tbody></table>
 {{template "foot" .}}{{end}}
 
@@ -292,7 +276,7 @@ git push origin main</pre>{{end}}
 {{with .Issue.Body}}<div class="readme markdown">{{markdown .}}</div>{{end}}
 {{if .Issue.Pull}}
 {{with .Merge.RequiredCI}}<p role="status"><strong>Required CI</strong> · {{.}}</p>{{end}}
-{{with .Checks}}<h2>Commit checks</h2><p class="note">Owner reports do not satisfy required CI.</p><ul class="list">{{range .}}<li><strong>{{.Name}}</strong> · {{.State}} (attempt {{.Attempt}}){{with .Summary}}: {{.}}{{end}}</li>{{end}}</ul>{{end}}
+{{with .Checks}}<h2>Commit checks</h2><p class="note">Owner reports do not satisfy required CI.</p><ul class="list">{{range .}}<li><strong>{{.Name}}</strong> · <span class="badge" data-state="{{.State}}">{{.State}}</span> (attempt {{.Attempt}}){{with .Summary}}: {{.}}{{end}}</li>{{end}}</ul>{{end}}
 {{with .Commits}}<h2>Commits</h2><ol class="list commits">{{range .}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}</span></li>{{end}}</ol>{{end}}
 {{with .Diff}}<h2>Changes</h2>{{template "diff" .}}{{end}}
 <h2>Line comments</h2>
@@ -399,8 +383,22 @@ git push origin main</pre>{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "settings"}}{{template "head" .}}
-<h1>Settings</h1>
-<h2>General</h2>
+<h1>Project settings</h1>
+{{if .CanGitHub}}<p><a href="#github">GitHub · {{if .GitHub}}Connected{{else}}Disconnected{{end}}</a> · <a href="#general">General</a> · <a href="#members">Members</a></p>{{end}}
+<p class="panel">Storage · <code>repos/{{.Repo.Name}}.git</code> in instance data{{if .Meta.Mirror}} · Read-only mirror{{end}}</p>
+{{if .Meta.Mirror}}
+<h2>{{if .GitHubMirror}}GitHub mirror{{else}}Mirror{{end}}</h2>
+{{with .SourceURL}}<p>Source · <code>{{.}}</code></p>{{end}}
+{{if .IsOwner}}<form method="post" action="/-/admin" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="op" value="sync">
+<input type="hidden" name="name" value="{{.Repo.Name}}">
+<p>Fetch changes from the source. Updated refs replace their local versions. Deleted upstream refs stay here.</p>
+<button>Sync mirror</button>
+</form>{{end}}
+{{end}}
+{{template "github" .}}
+<h2 id="general">General</h2>
 <form method="post" action="/{{.Repo.Name}}/settings" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="sd">Description</label><input id="sd" name="description" value="{{.Meta.Description}}">
@@ -410,10 +408,10 @@ git push origin main</pre>{{end}}
 </fieldset>
 <label for="sa">Approving reviews needed to merge</label><input id="sa" name="approvals" type="number" min="0" max="10" value="{{.Meta.Approvals}}">
 <label class="check"><input type="checkbox" name="forks" {{if .Meta.Forks}}checked{{end}}> Allow signed-in readers to fork</label>
-{{if .Meta.Mirror}}<label class="check"><input type="checkbox" name="detach"> Stop mirroring {{.Meta.Mirror}} and accept pushes</label>{{end}}
+{{if .Meta.Mirror}}<label class="check"><input type="checkbox" name="detach"> Stop mirroring and accept pushes</label>{{end}}
 <button>Save</button>
 </form>
-<h2>Members</h2>
+<h2 id="members">Members</h2>
 <table><caption class="visually-hidden">Members</caption><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Change</th></tr></thead><tbody>
 {{range .Members}}<tr><td>{{.Name}}</td><td>{{role .Role}}</td><td><form method="post" action="/{{$.Repo.Name}}/settings/member" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}"><label for="mr-{{.Name}}" class="visually-hidden">Role for {{.Name}}</label><select id="mr-{{.Name}}" name="role"><option value="reader">reader</option><option value="writer">writer</option><option value="admin">admin</option><option value="none">remove</option></select> <button>Apply</button></form></td></tr>
 {{else}}<tr><td colspan="3">No members yet.</td></tr>{{end}}</tbody></table>

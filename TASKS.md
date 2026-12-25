@@ -153,3 +153,11 @@ renamed to `main`, change the branch in `pages.yml` and the `branch` param in
 - Separate owner links without relying on flex gap support and scroll the
   Administration tables within the page. Test owner navigation at 320 px,
   enlarged text and landscape. Sol Mobile owns native system bar clearance.
+
+## Project workspace
+
+- Desktop and mobile share the same permission-aware navigation. The private
+  Sol and web listener entry points use server templates and local icons.
+  Test project settings, tokens, file navigation and diffs at 320 px and
+  on a paired handset before rollout. Keep direct HTTP credential-free
+  for GitHub, and verify the host data mount before naming a machine.
