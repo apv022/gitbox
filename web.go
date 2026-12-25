@@ -66,20 +66,25 @@ func (f *Forge) session(r *http.Request) *session {
 	f.smu.Lock()
 	s := f.sessions[c.Value]
 	f.smu.Unlock()
-	if s == nil || f.now().After(s.expires) || !f.tokenLive(s.p.Token) {
+	if s == nil || f.now().After(s.expires) {
 		return nil
 	}
-	// The token's limits and the account's state are read live, so a revoke or a disabled
-	// account ends the session at once.
-	var p principal
-	f.view(func(st *state) {
-		t := st.Tokens[s.p.Token]
-		p = principal{User: t.User, Via: "session", Token: t.ID, Write: t.Write, Repos: t.Repos}
-	})
+	// Validate and read the same state snapshot, including changes from admin commands.
+	f.lock()
+	defer f.mu.Unlock()
+	t := f.st.Tokens[s.p.Token]
+	if t == nil || t.Revoked || !f.now().Before(t.Expires) {
+		return nil
+	}
+	u := f.st.Users[t.User]
+	if u == nil || u.Disabled {
+		return nil
+	}
+	p := principal{User: t.User, Via: "session", Token: t.ID, Write: t.Write, Repos: t.Repos}
 	return &session{id: s.id, p: p, expires: s.expires}
 }
 
-func (f *Forge) startSession(w http.ResponseWriter, p principal) {
+func (f *Forge) startSession(w http.ResponseWriter, r *http.Request, p principal) {
 	b := make([]byte, 32)
 	rand.Read(b)
 	id := hex.EncodeToString(b)
@@ -91,7 +96,7 @@ func (f *Forge) startSession(w http.ResponseWriter, p principal) {
 	}
 	f.sessions[id] = &session{id: id, p: p, expires: f.now().Add(12 * time.Hour)}
 	f.smu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: id, Path: "/", HttpOnly: true, Secure: f.secure(), SameSite: http.SameSiteStrictMode, MaxAge: 12 * 3600})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: id, Path: "/", HttpOnly: true, Secure: r.TLS != nil || f.secure(), SameSite: http.SameSiteStrictMode, MaxAge: 12 * 3600})
 }
 
 func (f *Forge) endSession(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +133,7 @@ func setHeaders(h http.Header) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("X-Frame-Options", "DENY")
+	h.Set("Cache-Control", "private, no-store")
 }
 
 // publicHandler is the forge's own listener: web pages and HTTPS Git for everyone, with
@@ -145,7 +151,7 @@ func (f *Forge) publicHandler() http.Handler {
 		if f.serveLFS(w, r) {
 			return
 		}
-		p, basic, err := f.webPrincipal(r)
+		p, sess, err := f.webPrincipal(r)
 		if m := gitPath.FindStringSubmatch(r.URL.Path); m != nil {
 			if err != nil {
 				challenge(w, f.cfg.SiteName)
@@ -160,14 +166,14 @@ func (f *Forge) publicHandler() http.Handler {
 			return
 		}
 		q := &rq{f: f, w: w, r: r, p: p}
-		if s := f.session(r); s != nil && !basic {
-			q.csrf = f.mac("s:" + s.id)
-		} else if !basic {
+		if sess != nil {
+			q.csrf = f.mac("s:" + sess.id)
+		} else if p.anonymous() {
 			c, err := r.Cookie(preCookie)
 			if err != nil || len(c.Value) != 32 {
 				b := make([]byte, 16)
 				rand.Read(b)
-				c = &http.Cookie{Name: preCookie, Value: hex.EncodeToString(b), Path: "/", HttpOnly: true, Secure: f.secure(), SameSite: http.SameSiteStrictMode}
+				c = &http.Cookie{Name: preCookie, Value: hex.EncodeToString(b), Path: "/", HttpOnly: true, Secure: r.TLS != nil || f.secure(), SameSite: http.SameSiteStrictMode}
 				http.SetCookie(w, c)
 			}
 			q.csrf = f.mac("p:" + c.Value)
@@ -182,7 +188,10 @@ func (f *Forge) solWeb(w http.ResponseWriter, r *http.Request) {
 	if f.rawFile(w, r) {
 		return
 	}
-	q := &rq{f: f, w: w, r: r, p: f.solPrincipal(solCaller(r)), csrf: f.mac("sol"), sol: true}
+	c := solCaller(r)
+	// A form issued to a contact or agent must not authorize an owner POST.
+	csrf := f.mac(fmt.Sprintf("sol:%t:%q:%q:%q", c.Self, c.Person, c.Device, c.Agent))
+	q := &rq{f: f, w: w, r: r, p: f.solPrincipal(c), csrf: csrf, sol: true}
 	setHeaders(w.Header())
 	w.Header().Del("Content-Security-Policy") // the Sol host sets its own
 	f.route(q)
@@ -345,7 +354,7 @@ func (f *Forge) login(q *rq) {
 		q.render(http.StatusUnauthorized, "login", map[string]any{"Title": "Sign in", "Next": next, "Error": "That user name and token do not match an active token."})
 		return
 	}
-	f.startSession(q.w, p)
+	f.startSession(q.w, q.r, p)
 	f.audit(p, "login", "", "token="+p.Token)
 	q.redirect(next)
 }
@@ -366,7 +375,7 @@ func (f *Forge) acceptPage(q *rq) {
 		if token != "" {
 			p, _ := f.checkToken(user, token)
 			if !q.sol {
-				f.startSession(q.w, p)
+				f.startSession(q.w, q.r, p)
 			}
 			q.render(200, "token", map[string]any{"Title": "Your token", "User": user, "Token": token, "Welcome": true, "Clone": f.cloneURL(inv.Repo)})
 			return

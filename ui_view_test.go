@@ -132,7 +132,7 @@ func TestGitHubWorkspaceForms(t *testing.T) {
 	connected.view.LastPush = "feature/notes " + commit + " 2026-12-25T12:03:12Z"
 	s.f.github.replace("demo", old, &connected)
 	body = page()
-	for _, want := range []string{"Anyone can read", "25 Dec 2026 · 12:03 UTC", "<code>" + commit[:10] + "</code>", "Full commit ID <code>" + commit + "</code>", `<option value="feature/notes">`, `<option value="main">`, "Disconnect fixture/demo", `name="destination" value="fixture/demo"`, `name="visibility" value="public"`} {
+	for _, want := range []string{"Anyone can read", "25 Dec 2026 · 12:03 UTC", "<code>" + commit[:10] + "</code>", "Full commit ID <code>" + commit + "</code>", `<option value="feature/notes:` + commit + `">`, `<option value="main:` + commit + `">`, `name="reviewed" value="yes" required`, "Disconnect fixture/demo", `name="destination" value="fixture/demo"`, `name="visibility" value="public"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -140,7 +140,7 @@ func TestGitHubWorkspaceForms(t *testing.T) {
 	for _, op := range []string{"push", "disconnect"} {
 		_, rest, ok := strings.Cut(body, `action="/demo/settings/github-`+op+`"`)
 		form, _, _ := strings.Cut(rest, "</form>")
-		if !ok || !strings.Contains(form, s.f.mac("sol")) {
+		if !ok || !csrfField.MatchString(form) {
 			t.Errorf("%s missing csrf", op)
 		}
 	}

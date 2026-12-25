@@ -24,26 +24,26 @@ var gitProtocol = regexp.MustCompile(`^[A-Za-z0-9=:,._-]{1,64}$`)
 
 // webPrincipal authenticates an HTTP request on the public listener: Basic credentials (user
 // and token) or a session cookie. Sol headers are never trusted here.
-func (f *Forge) webPrincipal(r *http.Request) (principal, bool, error) {
+func (f *Forge) webPrincipal(r *http.Request) (principal, *session, error) {
 	if user, pass, ok := r.BasicAuth(); ok {
 		if strings.HasPrefix(pass, "rbg_") {
 			if m := gitPath.FindStringSubmatch(r.URL.Path); m != nil {
 				if p, ok := f.runnerPrincipal(user, pass, m[1]); ok {
-					return p, true, nil
+					return p, nil, nil
 				}
 			}
-			return principal{}, false, fail("unauthorized", "bad credentials")
+			return principal{}, nil, fail("unauthorized", "bad credentials")
 		}
 		p, ok := f.checkToken(user, pass)
 		if !ok {
-			return principal{}, false, fail("unauthorized", "bad credentials")
+			return principal{}, nil, fail("unauthorized", "bad credentials")
 		}
-		return p, true, nil
+		return p, nil, nil
 	}
 	if s := f.session(r); s != nil {
-		return s.p, false, nil
+		return s.p, s, nil
 	}
-	return principal{Via: "anonymous"}, false, nil
+	return principal{Via: "anonymous"}, nil, nil
 }
 
 func (f *Forge) serveGitHTTP(w http.ResponseWriter, r *http.Request, p principal, m []string) {

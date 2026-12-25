@@ -273,8 +273,8 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 			return done(c.DryRun, "invite a "+role.String(), in.Name), err
 		}
 		out := map[string]string{"code": code, "repo": in.Name, "role": role.String()}
-		if f.cfg.PublicURL != "" {
-			out["link"] = f.cfg.PublicURL + "/-/invite?code=" + code
+		if base := displayRemote(f.cfg.PublicURL, false); base != "" {
+			out["link"] = base + "/-/invite?code=" + code
 		}
 		return out, nil
 	})

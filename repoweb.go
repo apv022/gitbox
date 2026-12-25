@@ -30,6 +30,9 @@ func (f *Forge) repoPage(q *rq, repo, sub string) {
 	m := f.repoMeta(repo)
 	rv := &repoView{Name: repo, Description: m.Description, Public: m.Public, Role: role, Admin: role >= RoleAdmin, Writer: role >= RoleWrite,
 		Default: headBranch(q.ctx(), dir), Clone: f.cloneURL(repo), Mirror: m.Mirror, ForkOf: m.ForkOf, Forks: m.Forks || role >= RoleAdmin}
+	if rv.ForkOf != "" && f.role(q.p, rv.ForkOf) < RoleRead {
+		rv.ForkOf = ""
+	}
 	if f.cfg.SolRemote != "" {
 		rv.SolClone = strings.TrimSuffix(f.cfg.SolRemote, "/") + "/" + repo
 	}
@@ -521,7 +524,15 @@ func (f *Forge) settingsPage(q *rq, rv *repoView, action string, data map[string
 		if !q.post() {
 			return
 		}
-		_, err := f.githubOp(q.ctx(), q.p, strings.TrimPrefix(action, "github-"), githubArgs{Name: rv.Name, Destination: q.form("destination"), Visibility: q.form("visibility"), Branch: q.form("branch")}, q.form("token"), false)
+		in := githubArgs{Name: rv.Name, Destination: q.form("destination"), Visibility: q.form("visibility")}
+		if action == "github-push" {
+			in.Branch, in.reviewedCommit, _ = strings.Cut(q.form("branch"), ":")
+			if !hexID.MatchString(in.reviewedCommit) || q.form("reviewed") != "yes" {
+				q.fail(fail("bad_request", "review the selected branch and destination before pushing"))
+				return
+			}
+		}
+		_, err := f.githubOp(q.ctx(), q.p, strings.TrimPrefix(action, "github-"), in, q.form("token"), false)
 		if err != nil {
 			q.fail(err)
 			return
@@ -559,7 +570,7 @@ func (f *Forge) settingsPage(q *rq, rv *repoView, action string, data map[string
 			code, err = f.invite(q.p, rv.Name, role, q.form("user"), days, false)
 			if err == nil {
 				data["Code"], data["Title"] = code, "Invitation"
-				data["Link"] = strings.TrimSuffix(f.cfg.PublicURL, "/") + "/-/invite?code=" + code
+				data["Link"] = strings.TrimSuffix(displayRemote(f.cfg.PublicURL, false), "/") + "/-/invite?code=" + code
 				q.render(200, "invited", data)
 				return
 			}

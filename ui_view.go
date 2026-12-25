@@ -33,13 +33,13 @@ func (q *rq) setView(page string, data map[string]any) {
 				data["PushInfo"] = lastPushInfo(link.LastPush)
 				if dir, err := q.f.repoDir(repo.Name); err == nil {
 					if heads, err := refs(q.ctx(), dir, "heads"); err == nil {
-						var names []string
+						var branches []ref
 						for _, head := range heads {
-							if validBranch(head.Name) {
-								names = append(names, head.Name)
+							if validBranch(head.Name) && hexID.MatchString(head.Commit) {
+								branches = append(branches, head)
 							}
 						}
-						data["PushBranches"] = names
+						data["PushBranches"] = branches
 						data["BranchesLoaded"] = true
 					}
 				}

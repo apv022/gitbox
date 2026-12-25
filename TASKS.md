@@ -12,7 +12,15 @@ and anything Sol (Codex) must pin or provide.
 - Project settings now use the owner-only GitHub view. Connect, confirm a
   branch and destination, then push separately. Disconnect forgets the
   in-memory connection. Reconnect after restart.
-- Verify on a paired device and inside the deployed runner before rollout.
+- Combined review on dc54e40 keeps the compact Clone toolbar and drawer.
+  The owner selects a branch and displayed tip. GitHub publication requires
+  confirmation and rejects a moved tip. Chromium checked 1280, 390 and 320 px
+  using only local fixtures, including the push receipt and disconnect.
+- An upgrade from 09b6f11 with disposable Sol 692932d devices confirmed paired
+  settings GET/POST, ordinary Git via Solnet SOCKS, revocation and matching
+  master tips. The 09b6f11 binary still accepts regular credentials, refuses
+  Git-only runner grants and preserves them for re-upgrade. GitHub was mocked.
+- Verify on a physical paired device and inside the deployed runner before rollout.
   No token belongs in the checkout or action input. No live publication test.
 
 ## Ritbox forge: where it stands (2026-12-15)

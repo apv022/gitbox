@@ -83,7 +83,7 @@ func (f *Forge) listen(ctx context.Context, addr string) error {
 		defer cancel()
 		srv.Shutdown(sctx)
 	}()
-	log.Printf("ritbox: web and HTTPS Git on %s (%s)", ln.Addr(), cmp(f.cfg.PublicURL, "no public URL set"))
+	log.Printf("ritbox: web and HTTPS Git on %s (%s)", ln.Addr(), cmp(displayRemote(f.cfg.PublicURL, false), "no public URL set"))
 	if f.cfg.TLSCert != "" {
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 		err = srv.ServeTLS(ln, f.cfg.TLSCert, f.cfg.TLSKey)
@@ -182,6 +182,10 @@ func cli(cmd string, args []string) int {
 		}
 		f := mustOpen(*data)
 		if *pub != "" {
+			if displayRemote(*pub, false) == "" {
+				log.Print("use an HTTP(S) URL without credentials, queries or fragments")
+				return 2
+			}
 			f.cfg.PublicURL = strings.TrimSuffix(*pub, "/")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -363,8 +367,8 @@ func (f *Forge) adminCommand(cmd string, args []string) (any, error) {
 		if (c.TLSCert == "") != (c.TLSKey == "") {
 			return nil, errors.New("give both -tls-cert and -tls-key, or neither")
 		}
-		if c.PublicURL != "" && !strings.HasPrefix(c.PublicURL, "https://") && !strings.HasPrefix(c.PublicURL, "http://") {
-			return nil, errors.New("-url must start with https:// (or http:// on a private network)")
+		if (c.PublicURL != "" && displayRemote(c.PublicURL, false) == "") || (c.SolRemote != "" && displayRemote(c.SolRemote, true) == "") {
+			return nil, errors.New("use HTTP(S) for -url and sol:// for -sol-remote, without credentials, queries or fragments")
 		}
 		if *dry {
 			return c, nil

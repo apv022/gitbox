@@ -11,24 +11,22 @@
 <p>Full commit ID <code>{{.Commit}}</code></p>
 </details>
 {{else}}<p class="note">{{if .LastPush}}Last push · {{.LastPush}}{{else}}No recorded push on this connection.{{end}}</p>{{end}}
-{{if or $.PushBranches (not $.BranchesLoaded)}}
+{{if $.PushBranches}}
 <form method="post" action="/{{$.Repo.Name}}/settings/github-push" class="stack">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="destination" value="{{.Destination}}">
 <input type="hidden" name="visibility" value="{{.Visibility}}">
 <label for="gh-branch">Branch from {{$.Repo.Name}}</label>
-{{if $.PushBranches}}
 <select id="gh-branch" name="branch" required aria-describedby="gh-warning">
-<option value="">Choose a branch</option>
-{{range $.PushBranches}}<option value="{{.}}">{{.}}</option>{{end}}
+<option value="">Choose a branch and commit</option>
+{{range $.PushBranches}}<option value="{{.Name}}:{{.Commit}}">{{.Name}} · {{short .Commit}}</option>{{end}}
 </select>
-{{else}}
-<input id="gh-branch" name="branch" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="gh-warning">
-{{end}}
 <p id="gh-warning" class="{{if eq .Visibility "public"}}error{{else}}note{{end}}">Pushes all reachable history to the same branch in {{.Destination}}. {{if eq .Visibility "public"}}Anyone can read this public repository. {{end}}Check for secrets first.</p>
-<label class="check"><input type="checkbox" required> I’ve reviewed the branch and {{.Visibility}} destination.</label>
+<label class="check"><input type="checkbox" name="reviewed" value="yes" required> I’ve reviewed the branch and {{.Visibility}} destination.</label>
 <button>Push branch to GitHub</button>
 </form>
+{{else if not $.BranchesLoaded}}
+<p>Could not load branches. Reload settings to try again.</p>
 {{else}}
 <p>No eligible branch to push. <a href="/{{$.Repo.Name}}/branches">View branches</a></p>
 {{end}}

@@ -154,7 +154,9 @@ The owner must choose the minimum scope at issuance. GitHub enforces the
 actual write permissions, including any separate workflow restriction.
 
 Enter only `owner/repository` and the token in the private form. Confirm
-the destination and visibility before pushing one same-named branch.
+the destination, visibility and selected commit before pushing one
+same-named branch. The web form rejects a branch that moved since the
+page loaded. Reload and review again if it changed.
 A public destination exposes all reachable history, including old files.
 Review the history and use a private destination for private work.
 Connecting never pushes. No other branches, tags, LFS data or forge

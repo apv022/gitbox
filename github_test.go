@@ -137,13 +137,25 @@ func TestGitHubSettingsAndOrigin(t *testing.T) {
 	}
 	connect := url.Values{"destination": {"apv/demo"}, "token": {token}}
 	post("connect", connect, 403)
-	connect.Set("csrf", f.mac("sol"))
+	req := httptest.NewRequest("GET", "/demo/settings", nil)
+	req.Header.Set("Sol-Self", "1")
+	page := httptest.NewRecorder()
+	h.ServeHTTP(page, req)
+	csrf := csrfField.FindStringSubmatch(page.Body.String())[1]
+	connect.Set("csrf", csrf)
 	post("connect", connect, 303)
-	push := url.Values{"destination": {"apv/demo"}, "visibility": {"private"}, "branch": {"master"}, "csrf": {f.mac("sol")}}
+	page = httptest.NewRecorder()
+	h.ServeHTTP(page, req)
+	if page.Code != 200 || !strings.Contains(page.Body.String(), `value="master:`+tip+`"`) || !strings.Contains(page.Body.String(), `name="reviewed" value="yes"`) || strings.Contains(page.Body.String(), token) {
+		t.Fatal("incorrect review form")
+	}
+	push := url.Values{"destination": {"apv/demo"}, "visibility": {"private"}, "branch": {"master:" + tip}, "csrf": {csrf}}
 	if len(refsOf(t, upstream.f, "demo")) != 0 {
 		t.Fatal("implicit publication")
 	}
-	in := githubArgs{"demo", "apv/demo", "private", "master"}
+	post("push", push, 400)
+	push.Set("reviewed", "yes")
+	in := githubArgs{Name: "demo", Destination: "apv/demo", Visibility: "private", Branch: "master"}
 	if _, err := f.githubOp(ctx, principal{Owner: true, Write: true, Agent: true}, "push", in, "", false); err == nil {
 		t.Fatal("agent allowed")
 	}
@@ -164,12 +176,17 @@ func TestGitHubSettingsAndOrigin(t *testing.T) {
 	if refsOf(t, upstream.f, "demo")["refs/heads/master"] != tip {
 		t.Fatal("wrong GitHub tip")
 	}
+	if v, err := f.githubOp(ctx, owner(), "connect", in, "", false); err != nil || !strings.Contains(v.LastPush, tip) {
+		t.Fatal("refresh lost publication history")
+	}
 	remote, _ := upstream.f.repoDir("demo")
 	if !s.isAncestor(remote, first, tip) {
 		t.Fatal("lost history")
 	}
 	s.must(cred{}, dir, "update-ref", "refs/heads/master", first)
-	post("push", push, 409)
+	post("push", push, 409) // stale selection
+	push.Set("branch", "master:"+first)
+	post("push", push, 409) // divergent history
 	if refsOf(t, upstream.f, "demo")["refs/heads/master"] != tip {
 		t.Fatal("forced update")
 	}
@@ -184,6 +201,12 @@ func TestGitHubSettingsAndOrigin(t *testing.T) {
 	post("push", push, 403)
 	if f.github.get("demo") != nil {
 		t.Fatal("revocation ignored")
+	}
+	mode.Store(0)
+	post("connect", connect, 303)
+	mode.Store(2)
+	if _, err := f.githubOp(ctx, owner(), "connect", in, "", false); errCode(err) != "forbidden" || f.github.get("demo") != nil {
+		t.Fatal("refresh retained a denied credential")
 	}
 	mode.Store(0)
 	post("connect", connect, 303)

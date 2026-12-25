@@ -100,6 +100,15 @@ type repoInfo struct {
 	ForkOf      string
 }
 
+// Older imports used the absolute rehearsal source as their description.
+// Suppress it even on detached mirrors and forks, including during search.
+func visibleDescription(s string) string {
+	if strings.HasPrefix(s, "Mirror of /") {
+		return "Local mirror"
+	}
+	return s
+}
+
 // visibleRepos lists the repositories p may read, filtered by an optional search query. Names
 // of private repositories never appear for anyone without access.
 func (f *Forge) visibleRepos(p principal, q string) []repoInfo {
@@ -113,10 +122,10 @@ func (f *Forge) visibleRepos(p principal, q string) []repoInfo {
 				continue
 			}
 			m := st.meta(n)
-			if q != "" && !strings.Contains(strings.ToLower(n), q) && !strings.Contains(strings.ToLower(m.Description), q) {
+			if q != "" && !strings.Contains(strings.ToLower(n), q) && !strings.Contains(strings.ToLower(visibleDescription(m.Description)), q) {
 				continue
 			}
-			out = append(out, repoInfo{Name: n, Description: m.Description, Public: m.Public, Role: r, Mirror: m.Mirror, ForkOf: m.ForkOf})
+			out = append(out, repoInfo{Name: n, Description: visibleDescription(m.Description), Public: m.Public, Role: r, Mirror: m.Mirror, ForkOf: m.ForkOf})
 		}
 	})
 	return out
@@ -126,6 +135,7 @@ func (f *Forge) repoMeta(repo string) RepoMeta {
 	var m RepoMeta
 	f.view(func(st *state) {
 		m = *st.meta(repo)
+		m.Description = visibleDescription(m.Description)
 		m.Members = cloneMap(m.Members)
 		m.Protected = slices.Clone(m.Protected)
 	})
@@ -750,7 +760,7 @@ func (f *Forge) importMirror(ctx context.Context, p principal, name, source stri
 	err = f.update(func(st *state) error {
 		m := defaultMeta()
 		m.Mirror, m.Created = source, f.now().UTC()
-		m.Description = "Mirror of " + source
+		m.Description = visibleDescription("Mirror of " + source)
 		st.Repos[name] = m
 		return nil
 	})
@@ -758,7 +768,7 @@ func (f *Forge) importMirror(ctx context.Context, p principal, name, source stri
 		os.RemoveAll(dir)
 		return err
 	}
-	f.audit(p, "repo.import", name, "mirror of "+source)
+	f.audit(p, "repo.import", name, visibleDescription("Mirror of "+source))
 	return nil
 }
 

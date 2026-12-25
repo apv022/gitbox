@@ -117,7 +117,10 @@ func (c githubClient) push(ctx context.Context, dir string, link *githubLink, oi
 	return nil
 }
 
-type githubArgs struct{ Name, Destination, Visibility, Branch string }
+type githubArgs struct {
+	Name, Destination, Visibility, Branch string
+	reviewedCommit                        string // web form snapshot, never decoded from Sol action arguments
+}
 
 func (f *Forge) githubOp(ctx context.Context, p principal, op string, in githubArgs, token string, dry bool) (githubView, error) {
 	var empty githubView
@@ -153,11 +156,17 @@ func (f *Forge) githubOp(ctx context.Context, p principal, op string, in githubA
 		}
 		next, err := client.inspect(ctx, in.Destination, token)
 		if err != nil {
+			if old != nil && errCode(err) == "forbidden" {
+				g.replace(in.Name, old, nil)
+			}
 			return empty, err
 		}
 		if old != nil && (old.id != next.id || old.view.Visibility != next.view.Visibility) {
 			g.replace(in.Name, old, nil)
 			return empty, changed
+		}
+		if old != nil {
+			next.view.LastPush = old.view.LastPush
 		}
 		if !g.replace(in.Name, old, next) {
 			return empty, changed
@@ -187,6 +196,9 @@ func (f *Forge) githubOp(ctx context.Context, p principal, op string, in githubA
 	oid := strings.TrimSpace(string(ref.out))
 	if err != nil || !hexID.MatchString(oid) {
 		return empty, fail("bad_request", "local branch does not exist")
+	}
+	if in.reviewedCommit != "" && in.reviewedCommit != oid {
+		return empty, fail("conflict", "branch changed since review; reload settings and review its new tip")
 	}
 	if dry {
 		return old.view, nil

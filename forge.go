@@ -699,18 +699,6 @@ func (f *Forge) checkToken(user, full string) (principal, bool) {
 	return principal{User: u.Name, Via: "token", Token: t.ID, Write: t.Write, Repos: t.Repos}, true
 }
 
-// tokenLive reports whether a session's token still holds (not revoked, expired or disabled).
-func (f *Forge) tokenLive(id string) bool {
-	f.lock()
-	defer f.mu.Unlock()
-	t, ok := f.st.Tokens[id]
-	if !ok || t.Revoked || !f.now().Before(t.Expires) {
-		return false
-	}
-	u, ok := f.st.Users[t.User]
-	return ok && !u.Disabled
-}
-
 // --- activity ---
 
 type event struct {
@@ -744,6 +732,9 @@ func (f *Forge) activity(repo string, n int) []event {
 	for i := len(lines) - 1; i >= 0 && len(out) < n; i-- {
 		var e event
 		if json.Unmarshal(lines[i], &e) == nil && (repo == "" || e.Repo == repo) {
+			if e.Action == "repo.import" && strings.HasPrefix(e.Detail, "mirror of /") {
+				e.Detail = "Local mirror"
+			}
 			out = append(out, e)
 		}
 	}
