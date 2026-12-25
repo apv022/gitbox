@@ -5,14 +5,14 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
-## GitBox origin and optional GitHub publication
+## GitBox 0.4.0 source candidate · origin and optional GitHub publication
 
 - [HOMELAB.md](HOMELAB.md) covers the live data check, Solnet, runner grant,
   credential helper and branch checks. Keep Sol stream agent writes refused.
 - Project settings now use the owner-only GitHub view. Connect, confirm a
   branch and destination, then push separately. Disconnect forgets the
   in-memory connection. Reconnect after restart.
-- Combined review on dc54e40 keeps the compact Clone toolbar and drawer.
+- Accepted candidate f1a43e2 on dc54e40 keeps the compact Clone toolbar and drawer.
   The owner selects a branch and displayed tip. GitHub publication requires
   confirmation and rejects a moved tip. Chromium checked 1280, 390 and 320 px
   using only local fixtures, including the push receipt and disconnect.
@@ -20,8 +20,19 @@ and anything Sol (Codex) must pin or provide.
   settings GET/POST, ordinary Git via Solnet SOCKS, revocation and matching
   master tips. The 09b6f11 binary still accepts regular credentials, refuses
   Git-only runner grants and preserves them for re-upgrade. GitHub was mocked.
-- Verify on a physical paired device and inside the deployed runner before rollout.
-  No token belongs in the checkout or action input. No live publication test.
+- The 0.4.0 Linux amd64 candidate retains app ID `git`, state format 1
+  and declares `paired_ui: true`. On two disposable Sol devices the
+  reproducible 0.3.0 release (e8eb5cf, matching the published SHA-256)
+  upgraded in place. The original commit, token and listener survived.
+  A synthetic runner pushed master over private Solnet and was denied
+  after revocation. Rollback to 0.3.0 rejected runner grants and preserved
+  them for re-upgrade. No production devices were changed.
+- [ ] Check a physical paired phone and the actual Homelab data mount.
+- [ ] Verify reachability and the scoped helper inside the deployed Raygent
+  Workbox without broadening its network access.
+- [ ] With owner approval, test real GitHub permissions and revocation on a
+  designated test repository. Keep credentials out of checkouts and action
+  inputs. All GitHub publication checks so far used a localhost fixture.
 
 ## Ritbox forge: where it stands (2026-12-15)
 
@@ -105,7 +116,12 @@ operations steps; this file keeps status and open work.
 
 ## Sol-hosted distribution
 
-- Linux amd64 0.3.0 release candidate keeps app ID git. Tested on disposable Sol 0.3.15 with a fresh install, upgrade from Ritbox 0.2.0 (cbe6aad), authenticated Git, anonymous denial, scoped tokens, listener config, branding and rollback. The bundle workflow builds and attests only. The piped installer pins the bundle digest, source commit and workflow, with tests for missing tools, missing assets and corrupt downloads. Verify exact source and download before reporting publication. Sol channel signing remains separate.
+- Published Linux amd64 0.3.0 keeps app ID git. Tested on disposable Sol 0.3.15 with a fresh install, upgrade from Ritbox 0.2.0 (cbe6aad), authenticated Git, anonymous denial, scoped tokens, listener config, branding and rollback. The bundle workflow builds and attests only. The piped installer pins the bundle digest, source commit and workflow, with tests for missing tools, missing assets and corrupt downloads. Verify exact source and download before reporting publication. Sol channel signing remains separate.
+- [ ] Before publication recheck hosted provenance and the 0.4.0 digest,
+  then obtain publisher approval. The current installer and staging
+  workflow are pinned to v0.3.0. They cannot deliver 0.4.0. Prepare
+  a separately reviewed versioned installer and draft if distributing
+  via GitHub. Never retarget the old tag or installer.
 - The version-specific staging workflow checks the pinned hosted run, installer, attestation and empty draft before adding assets. It cannot release via a workflow input. Publication is a separate verified step.
 
 - [ ] Publish a trusted signed Sol channel after publisher approval and

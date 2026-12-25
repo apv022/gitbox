@@ -159,6 +159,30 @@ identity. For a bootstrap script, verify a digest from an independently trusted
 record or use a signed release before executing it. Raw ignores authentication;
 private files are not available through this surface.
 
+## Updating an existing installation
+
+The 0.4.0 source candidate adds the runner grant and reviewed GitHub pushes.
+The published 0.3.0 installer below only installs 0.3.0. For a direct
+installation, wait for a verified versioned installer before upgrading.
+For an existing signed channel installation, check the offer on the
+hosting node and review the version, publisher and paired UI access.
+
+```sh
+sol do sol.apps.updates --json
+```
+
+Only after the trusted channel lists the intended update for app ID
+`git`, pause writes, back up as described below and run the following.
+
+```sh
+sol do sol.apps.update --id git
+sol do git.list --json
+```
+
+If Sol requests approval, review it in the Inbox before checking the
+installed version and resuming writes. Locally installed bundles do
+not automatically subscribe to a channel.
+
 ## Install Gitbox 0.3.0 on Linux amd64
 
 Run as the local Sol owner. Requires a running Sol daemon (tested on 0.3.15),
