@@ -7,15 +7,19 @@ and anything Sol (Codex) must pin or provide.
 
 ## Managed updates
 
-- The generic Sol SDK declaration and owner-visible manifest version are in
-  place. [UPDATES.md](UPDATES.md) records the publisher and CI handoff.
-  Sol fc2f4f4 accepted the declaration. The official 0.3.0 installer passed
-  digest and provenance verification. Its immediate list check raced app
-  startup. A retry succeeded and the private fixture survived both updater
-  commands. No signed offer was available. The installed ID is git.
-- [ ] Obtain a verified official signed offer, review paired UI and use a
-  supported direct-to-bound migration. Retest bulk and single-app updates
-  and signed rollback with retained refs, ACLs and isolation. No live update.
+- [0.4.0 handoff](UPDATES.md) targets the exact ea56ac7 build, preserving
+  git, ritbox, paired UI and the standard Sol-hosted channel declaration.
+  CI stages only the verified artifact and provenance. Keep signing isolated.
+- Sol 0.3.39 b43c3b9 passed TestDirectAdoption on the original 0.3.0 and
+  exact 0.4.0 tar with a disposable local publisher. A separate overlay
+  checked both bulk commands after adoption, preserved the private commit
+  through rollback and observed the rejected sequence hold. The same test
+  checked a valid scoped token, revoked and anonymous denials, and the
+  unchanged state.json digest before and after each transition. Sol Gateway
+  passed on isolated Home, Edge and visitor networks using its released CLI.
+- [ ] Official GitBox publisher must authorize, sign and distribute the
+  reviewed bundle with the adoption note. Repeat on a disposable official
+  channel client, then review paired access before any production migration.
 
 ## Independent review of d429f53
 
@@ -44,8 +48,7 @@ and anything Sol (Codex) must pin or provide.
 - Local HTTPS proxy and Git clients exercised the [read-only listener](DEPLOY.md).
   App ID, repository paths and storage format remain unchanged.
 - [ ] Review trusted signed publisher and artifact before distribution.
-- [ ] Retest the actual Sol gateway with a disposable hostname and isolated
-  data before considering any public route. No live exposure authorized.
+- [ ] Check the approved deployment separately before any public route. No live exposure authorized.
 
 ## GitBox 0.4.0 source candidate · origin and optional GitHub publication
 

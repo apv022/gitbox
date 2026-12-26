@@ -13,7 +13,7 @@ changing the primary URL, repository storage or Sol identity.
    email addresses before making them reachable. Previously public repos
    will also be visible. For repositories that ever held sensitive material, use a separate reviewed clean export. Hidden refs alone cannot keep Git objects confidential. Copies already cloned cannot be recalled.
 2. Use a dedicated hostname, such as `git.apv.cool`. Choose the
-   Sol gateway (preferred), [Cloudflare Tunnel](TUNNEL.md) or Caddy on the same machine. Keep the upstream HTTP
+   Sol gateway with a separate edge VM (preferred), or run [Cloudflare Tunnel](TUNNEL.md) or Caddy on the GitBox host. Keep the upstream HTTP
    listener on loopback. Keep all other services private and use a separate
    hostname for authenticated access. Disable shared caching and request
    logging of URLs, cookies, credentials and bodies. Apply resource limits
@@ -53,9 +53,26 @@ cannot initialize the key.
 
 ## Sol gateway and reverse proxy contract
 
-Prefer the Sol gateway when available. This describes the interface only.
-No gateway build, DNS authorization or live route is assumed. Keep it
-disabled until the gateway passes the checks below.
+Use [Sol Public Gateway 0.3.39](https://github.com/apv022/sol/blob/v0.3.39/design/PUBLIC_GATEWAY.md).
+The released CLI passed a disposable three-network-namespace rehearsal
+with a 5 MiB Git clone, pull, private denial, push denial, pause/resume
+and edge restart. No DNS or external deployment is implied.
+
+1. Keep the primary listener private. Register only the independent
+   read-only port on Home with `sol service add forge 8091 --http`.
+   Give no raw port share to the VM. Use a separate Sol identity there,
+   paired as a contact only. Never join it to the owner account.
+2. On both peers check `sol gateway status --json`. Under Public Gateway
+   select origin on Home and edge on the VM, choose the exact opposite
+   person and device, the same hostname, service forge, prefix / and
+   mode **read**. Review both paused grants. Never enable full mode.
+3. Install the hostname certificate and private key only on the edge
+   using the Sol guide. Require the exact SNI and Host. Resume both ends
+   and run `sol gateway check --domain git.apv.cool --json` with your own
+   hostname. Verify the actual site and clone separately. Revoke on Home
+   first with `sol gateway pause --domain git.apv.cool` followed by
+   `sol gateway remove --domain git.apv.cool`, then repeat on the edge.
+   These examples require explicit owner deployment approval.
 
 * Terminate trusted HTTPS for the exact hostname, for example `git.apv.cool`.
   Use a private outbound tunnel to a same-host connector, with no inbound

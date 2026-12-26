@@ -5,22 +5,82 @@ The executable stays ritbox. Renaming the ID would create a different app.
 Check the running version in Instance settings and the installed version
 with `sol apps`.
 
-## What the owner must approve
+## Publisher handoff for 0.4.0
 
-* Verify the existing official publisher fingerprint over a trusted path.
-  The publisher operator needs to sign the reviewed platform bundle as a
-  Sol release for app **git**, version **0.4.0**, kind **sol-app** with
-  the next authorized sequence. No signing key belongs in this repo,
-  the app, a worker or a support message.
-* Follow and bind the intended signed publisher through Sol's approved
-  installation flow. Review paired web UI access locally. The released
-  0.3.0 package did not declare this permission. Installation from an
-  untrusted offer, a guessed fingerprint or a new test key is unacceptable.
-* A direct 0.3.0 installation has **no channel binding**. On Sol fc2f4f4
-  a channel install refuses an existing unbound app. Signing alone will
-  not migrate that installation. Wait for a supported owner-approved
-  migration preserving app identity, data and permissions. Do not remove
-  a working installation to force discovery.
+Use Sol 0.3.39 or newer on both the host and CLI. The
+[SDK publishing guide](https://github.com/apv022/sol/blob/v0.3.39/design/APP_PUBLISH.md)
+and [direct adoption procedure](https://github.com/apv022/sol/blob/v0.3.39/design/API.md#moving-a-direct-installation-onto-a-followed-publisher)
+describe different ways of establishing trust. This release uses the
+followed **Sol-hosted channel** path. Its reviewed manifest intentionally
+has no GitHub updater repository. A direct 0.3.0 install cannot adopt a
+github-channel manifest on Sol 0.3.39.
+
+* Source is apv022/gitbox at `ea56ac7e1a0ded5e283a28875e4cf3cd4ce94b49`.
+  [Build 51912105299](https://github.com/apv022/gitbox/actions/runs/51912105299)
+  produced gitbox-linux-amd64.sol-app.tar, SHA-256
+  `4651a744ed5671a57632466bbf45899a02a4ab6c75170abfb0d8c5be9b217379`.
+  The [staging workflow](.github/workflows/stage-0.4.0.yml) checks the
+  digest, provenance, source, workflow, manifest and archive inventory.
+  It cannot sign, install or publish.
+* The authorized operator must approve this exact bundle and sign the
+  compatibility statement on the protected official GitBox publisher.
+  Verify the publisher identity independently, check the channel ledger
+  for prior versions and sequences, and compare the digest and portable
+  attestation with the above run before signing. Never substitute the
+  Sol executable's publisher, an arbitrary test identity or a key from
+  an untrusted download. No signing key belongs in this repository or CI.
+* Use the established protected Sol signing and hosting process. For
+  this first adoption the exact signed first notes line must be
+  `Sol-No-Data-Change-From: 0.3.0`. Confirm this compatibility claim
+  before approval. The official `sol channel publish` command supports
+  this note. The 0.3.39 SDK's `solpublish sign --first` cannot set it,
+  and solpublish expects the concrete publisher in the staged manifest.
+  Do not fabricate an earlier release record or rewrite this tar.
+  The offline preparation form on the authorized signing machine is
+
+```sh
+sol channel publish --app git --version 0.4.0 --key "$PROTECTED_KEY_FILE" \
+  --notes 'Sol-No-Data-Change-From: 0.3.0' \
+  --artifact linux-amd64=gitbox-linux-amd64.sol-app.tar --out sol-channel.bin
+```
+
+Use a new empty output directory. Independently check the record against
+the approved fingerprint, ledger, platform and digest before importing it
+on the intended publisher via Sol's channel import process. Never upload
+the signing workspace. A record alone is insufficient without the artifact
+available to the followed channel. Verify using a fresh disposable client
+before proposing a production installation.
+
+## Adopt a direct 0.3.0 install once
+
+Back up and restore to an empty test store, pause writes, disconnect public
+routes, and verify both the publisher fingerprint and channel address out
+of band. Follow that exact channel in Sol Apps. Do not uninstall or rename
+the original app. On the local owner host preview the signed offer.
+
+```sh
+sol app adopt git 0.3.0 "$FINGERPRINT"
+```
+
+Review the exact app, platform, source, sequence, offer digest, scopes,
+folders, reads and paired UI permission. Only after local approval set
+OFFER to the digest returned by the preview and run
+
+```sh
+sol app adopt git 0.3.0 "$FINGERPRINT" "$OFFER" paired-ui
+sol do git.list --json
+sol update --app git --check
+sol update --apps --check
+```
+
+This one-time approval changes the binding and grants paired UI access.
+Bulk update cannot make this decision. Recheck the old private commit,
+visibility, revoked tokens and membership before reopening access.
+For a tested rollback with writes paused use
+`sol do sol.apps.rollback --id git`. The prior bundle is restored and
+Sol holds the rejected sequence. Check application data separately.
+To stop trusting that source explicitly after rollback use
+`sol app revoke-updates git 0.3.0`.
 
 ## Check and apply a bound update
 
@@ -37,7 +97,7 @@ sol update --app git --check
 
 For the verified offer use `sol update --app git` to update only GitBox,
 or `sol update --apps` for **all** eligible local apps. The CLI in Sol
-fc2f4f4 accepts IDs. `--app gitbox` will not select `git` on this version.
+0.3.39 accepts IDs. `--app gitbox` will not select `git` on this version.
 A missing trusted offer is a stop condition. Approve permission changes
 only after review. Recheck the app ID, publisher, sequence, version,
 `sol do git.list --json`, authorized and revoked users, branch tips,

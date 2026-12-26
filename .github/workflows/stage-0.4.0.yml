@@ -1,0 +1,54 @@
+name: Stage GitBox 0.4.0 for a Sol publisher
+on:
+  push:
+    branches: [feature/repositories]
+    paths: [.github/workflows/stage-0.4.0.yml]
+  workflow_dispatch:
+
+# This job neither checks out repository code nor receives publisher credentials.
+permissions:
+  actions: read
+  contents: read
+  attestations: read
+
+jobs:
+  stage:
+    if: github.repository == 'apv022/gitbox' && github.ref == 'refs/heads/feature/repositories'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify the exact reviewed package and source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: apv022/gitbox
+        run: |
+          set -euo pipefail
+          source_commit=ea56ac7e1a0ded5e283a28875e4cf3cd4ce94b49
+          bundle=gitbox-linux-amd64.sol-app.tar
+          digest=4651a744ed5671a57632466bbf45899a02a4ab6c75170abfb0d8c5be9b217379
+          gh api repos/apv022/gitbox/actions/runs/51912105299 |
+            jq -e --arg sha "$source_commit" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/sol-bundle.yml"'
+          gh run download 51912105299 -R "$GH_REPO" -n gitbox-linux-amd64
+          printf '%s  %s\n' "$digest" "$bundle" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh attestation verify "$bundle" --bundle "$bundle.sigstore.json" --repo "$GH_REPO" \
+            --deny-self-hosted-runners --source-digest "$source_commit" --source-ref refs/heads/feature/repositories \
+            --signer-workflow apv022/gitbox/.github/workflows/sol-bundle.yml
+          test "$(tar -tf "$bundle")" = "$(printf 'app.json\nritbox\nicon.svg')"
+          tar -xOf "$bundle" app.json > app.json
+          jq -e '.id == "git" and .version == "0.4.0" and .exec == "ritbox" and .ui == "/" and
+            .paired_ui == true and .scopes == ["actions"] and .runs_on == ["any"] and
+            .updates == {"method":"sol-channel","format":"sol-app","publisher":"install"}' app.json
+          printf 'Repository %s\nSource %s\nPlatform linux-amd64\nUnsigned Sol candidate. No trust binding.\n' "$GH_REPO" "$source_commit" > REVIEW.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gitbox-0.4.0-publisher-review
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            gitbox-linux-amd64.sol-app.tar
+            gitbox-linux-amd64.sol-app.tar.sigstore.json
+            app.json
+            SHA256SUMS
+            REVIEW.txt

@@ -165,7 +165,8 @@ See [managed updates](UPDATES.md) for the generic SDK contract, `sol update --ap
 
 The 0.4.0 source candidate adds the runner grant and reviewed GitHub pushes.
 The published 0.3.0 installer below only installs 0.3.0. For a direct
-installation, wait for a verified versioned installer before upgrading.
+installation, follow the [local adoption procedure](UPDATES.md) only after
+the official signed release becomes available. Keep the installed ID git.
 For an existing signed channel installation, check the offer on the
 hosting node and review the version, publisher and paired UI access.
 
