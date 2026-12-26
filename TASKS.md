@@ -5,6 +5,18 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
+## Managed updates
+
+- The generic Sol SDK declaration and owner-visible manifest version are in
+  place. [UPDATES.md](UPDATES.md) records the publisher and CI handoff.
+  Sol fc2f4f4 accepted the declaration. The official 0.3.0 installer passed
+  digest and provenance verification. Its immediate list check raced app
+  startup. A retry succeeded and the private fixture survived both updater
+  commands. No signed offer was available. The installed ID is git.
+- [ ] Obtain a verified official signed offer, review paired UI and use a
+  supported direct-to-bound migration. Retest bulk and single-app updates
+  and signed rollback with retained refs, ACLs and isolation. No live update.
+
 ## Independent review of d429f53
 
 - Restricted read-only and out-of-scope credentials across review verdicts,

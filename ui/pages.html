@@ -110,7 +110,7 @@
 {{template "foot" .}}{{end}}
 
 {{define "admin"}}{{template "head" .}}
-<h1>Instance settings</h1>
+<div class="bar"><h1>Instance settings</h1>{{if .AppVersion}}<span class="badge" aria-label="App ID and version">{{.AppID}} · {{.AppVersion}}</span>{{end}}</div>
 <div class="panel">
 <strong>Signed in as {{.Me}}</strong> · {{if .Sol}}Sol{{else}}Web{{end}}
 <p>{{if .HostDevice}}Sol host · <strong>{{.HostDevice}}</strong>{{else}}Gitbox instance{{end}}{{with .PeerID}} · Current device <code>{{short .}}</code>{{end}}</p>

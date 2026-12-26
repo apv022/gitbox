@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/apv022/sol/sdk/go/sol"
 )
 
 // Keep presentation state independent of repository and account records.
@@ -29,6 +31,11 @@ func (q *rq) setView(page string, data map[string]any) {
 	data["Section"] = page
 	if q.f.isOwner(q.p) {
 		data["HostDevice"] = q.f.hostDevice
+		if page == "admin" {
+			if m, err := sol.ParseManifest(manifest); err == nil {
+				data["AppID"], data["AppVersion"] = m.ID, m.Version
+			}
+		}
 		data["MainBound"] = q.f.mainBound.Load()
 		data["PublicBound"] = q.f.publicBound.Load()
 		if q.sol {

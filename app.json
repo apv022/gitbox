@@ -2,6 +2,11 @@
  "id": "git",
  "name": "Gitbox",
  "version": "0.4.0",
+ "updates": {
+  "method": "sol-channel",
+  "format": "sol-app",
+  "publisher": "install"
+ },
  "exec": "ritbox",
  "ui": "/",
  "paired_ui": true,

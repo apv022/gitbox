@@ -161,6 +161,8 @@ private files are not available through this surface.
 
 ## Updating an existing installation
 
+See [managed updates](UPDATES.md) for the generic SDK contract, `sol update --apps`, and the direct-install migration gate.
+
 The 0.4.0 source candidate adds the runner grant and reviewed GitHub pushes.
 The published 0.3.0 installer below only installs 0.3.0. For a direct
 installation, wait for a verified versioned installer before upgrading.
