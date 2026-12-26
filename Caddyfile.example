@@ -1,0 +1,10 @@
+# Use a dedicated DNS name matching Gitbox's -public-url setting.
+# Only proxy the anonymous read-only listener. Keep all other ports private.
+git.example.org {
+	header Strict-Transport-Security "max-age=86400"
+	reverse_proxy 127.0.0.1:8091 {
+		header_up -Sol-*
+		header_up -Forwarded
+		header_up -X-Real-IP
+	}
+}

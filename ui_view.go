@@ -8,9 +8,11 @@ import (
 
 // Keep presentation state independent of repository and account records.
 func (q *rq) setView(page string, data map[string]any) {
+	origin := publicReadOnlyOrigin(q.r)
+	data["PublicReadOnly"] = origin != ""
 	data["IsBlob"] = page == "blob"
 	switch page {
-	case "repo", "blob", "tree":
+	case "repo", "blob", "tree", "find", "blame":
 		page = "files"
 	case "commit":
 		page = "commits"
@@ -24,11 +26,40 @@ func (q *rq) setView(page string, data map[string]any) {
 		page = "tokens"
 	}
 	data["Section"] = page
-	if page == "admin" {
+	if q.f.isOwner(q.p) {
+		data["HostDevice"] = q.f.hostDevice
+		data["MainBound"] = q.f.mainBound.Load()
+		data["PublicBound"] = q.f.publicBound.Load()
+		if q.sol {
+			data["PeerID"] = solCaller(q.r).Device
+		}
+		if validUser(q.f.hostDevice) {
+			data["PeerArg"] = q.f.hostDevice
+		}
+		if raw := displayRemote(q.f.cfg.PublicURL, false); raw != "" {
+			u, _ := url.Parse(raw)
+			data["RemoteHost"] = u.Host
+		}
+	}
+	if page == "admin" || page == "settings" || page == "new" {
 		data["WebBase"] = displayRemote(q.f.cfg.PublicURL, false)
+		data["ReadOnlyURL"] = displayRemote(q.f.cfg.PublicReadOnlyURL, false)
 	}
 	if repo, ok := data["Repo"].(*repoView); ok {
+		if origin != "" {
+			repo.Clone = origin + "/" + repo.Name + ".git"
+			repo.SolClone = ""
+		}
 		if page == "settings" {
+			if q.f.isOwner(q.p) {
+				var grants []tokenInfo
+				for _, t := range q.f.tokens(q.p) {
+					if t.GitOnly && !t.Expired && !t.Revoked && len(t.Repos) == 1 && t.Repos[0] == repo.Name {
+						grants = append(grants, t)
+					}
+				}
+				data["Grants"] = grants
+			}
 			if link, ok := data["GitHub"].(githubView); ok && data["CanGitHub"] == true {
 				data["PushInfo"] = lastPushInfo(link.LastPush)
 				if dir, err := q.f.repoDir(repo.Name); err == nil {

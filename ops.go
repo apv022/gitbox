@@ -125,7 +125,15 @@ func (f *Forge) visibleRepos(p principal, q string) []repoInfo {
 			if q != "" && !strings.Contains(strings.ToLower(n), q) && !strings.Contains(strings.ToLower(visibleDescription(m.Description)), q) {
 				continue
 			}
-			out = append(out, repoInfo{Name: n, Description: visibleDescription(m.Description), Public: m.Public, Role: r, Mirror: m.Mirror, ForkOf: m.ForkOf})
+			fork := m.ForkOf
+			if fork != "" && st.role(p, fork) < RoleRead {
+				fork = ""
+			}
+			mirror := m.Mirror
+			if r < RoleAdmin {
+				mirror = ""
+			}
+			out = append(out, repoInfo{Name: n, Description: visibleDescription(m.Description), Public: m.Public, Role: r, Mirror: mirror, ForkOf: fork})
 		}
 	})
 	return out
@@ -215,6 +223,10 @@ func (f *Forge) setRepo(ctx context.Context, p principal, repo string, s repoSet
 	if err != nil {
 		return err
 	}
+	canPublish := f.cfg.PublicReadOnlyURL == "" || f.isOwner(p)
+	if s.Public != nil && *s.Public && !canPublish && !f.repoMeta(repo).Public {
+		return fail("forbidden", "only the instance owner can publish repositories to the public site")
+	}
 	if s.Description != nil && len(*s.Description) > 300 {
 		return fail("bad_request", "description too long")
 	}
@@ -232,6 +244,9 @@ func (f *Forge) setRepo(ctx context.Context, p principal, repo string, s repoSet
 			changes = append(changes, "description")
 		}
 		if s.Public != nil && m.Public != *s.Public {
+			if *s.Public && !canPublish {
+				return fail("forbidden", "only the instance owner can publish repositories to the public site")
+			}
 			m.Public = *s.Public
 			changes = append(changes, "visibility="+visibility(m.Public))
 		}
@@ -596,6 +611,9 @@ func (f *Forge) newToken(p principal, user, name string, write bool, repos []str
 }
 
 func (f *Forge) revokeToken(p principal, id string, dry bool) error {
+	if (p.Agent || !p.Write || p.Repos != nil) && (id == "" || id != p.Token) {
+		return errNotFound
+	}
 	var owner string
 	f.view(func(st *state) {
 		if t, ok := st.Tokens[id]; ok {
@@ -621,6 +639,7 @@ type tokenInfo struct {
 	Repos            []string
 	Created, Expires time.Time
 	Revoked          bool
+	GitOnly, Expired bool
 }
 
 func (f *Forge) tokens(p principal) []tokenInfo {
@@ -628,8 +647,8 @@ func (f *Forge) tokens(p principal) []tokenInfo {
 	var out []tokenInfo
 	f.view(func(st *state) {
 		for _, t := range st.Tokens {
-			if t.User == p.User || all {
-				out = append(out, tokenInfo{t.ID, t.Name, t.User, t.Write, t.Repos, t.Created, t.Expires, t.Revoked})
+			if all || (t.User == p.User && ((p.Write && !p.Agent && p.Repos == nil) || t.ID == p.Token)) {
+				out = append(out, tokenInfo{t.ID, t.Name, t.User, t.Write, t.Repos, t.Created, t.Expires, t.Revoked, strings.HasPrefix(t.Hash, "git:"), !f.now().Before(t.Expires)})
 			}
 		}
 	})

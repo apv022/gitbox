@@ -46,6 +46,12 @@ func (f *Forge) repoPage(q *rq, repo, sub string) {
 	switch head {
 	case "":
 		f.summary(q, dir, rv, data)
+	case "find", "blame":
+		if head != sub {
+			q.fail(notFound)
+			return
+		}
+		q.inspectFiles(dir, rv, head, ref, data)
 	case "tree", "blob":
 		f.browse(q, dir, rv, head, ref, query.Get("path"), data)
 	case "commits":
@@ -96,7 +102,7 @@ func (f *Forge) repoPage(q *rq, repo, sub string) {
 
 func (f *Forge) summary(q *rq, dir string, rv *repoView, data map[string]any) {
 	if rv.Default != "" {
-		id, err := resolve(q.ctx(), dir, rv.Default)
+		id, err := q.browseCommit(q.ctx(), dir, rv.Name, rv.Default)
 		if err == nil {
 			es, _ := tree(q.ctx(), dir, id, "")
 			data["Entries"], data["Ref"] = es, rv.Default
@@ -118,7 +124,7 @@ func (f *Forge) summary(q *rq, dir string, rv *repoView, data map[string]any) {
 }
 
 func (f *Forge) browse(q *rq, dir string, rv *repoView, kind, ref, p string, data map[string]any) {
-	id, err := resolve(q.ctx(), dir, ref)
+	id, err := q.browseCommit(q.ctx(), dir, rv.Name, ref)
 	if err != nil {
 		q.fail(fail("not_found", "no such branch, tag or commit"))
 		return
@@ -146,7 +152,12 @@ func (f *Forge) browse(q *rq, dir string, rv *repoView, kind, ref, p string, dat
 		return
 	}
 	if utf8.Valid(b) && !strings.ContainsRune(string(b), 0) {
-		lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+		// A byte cap alone still permits millions of table rows for tiny lines.
+		const maxLines = 10000
+		lines := strings.SplitN(strings.TrimSuffix(string(b), "\n"), "\n", maxLines+1)
+		if len(lines) > maxLines {
+			lines, trunc = lines[:maxLines], true
+		}
 		data["Lines"] = lines
 	} else {
 		data["Binary"] = true
@@ -156,7 +167,7 @@ func (f *Forge) browse(q *rq, dir string, rv *repoView, kind, ref, p string, dat
 }
 
 func (f *Forge) commits(q *rq, dir, ref, p, page string, data map[string]any) {
-	id, err := resolve(q.ctx(), dir, ref)
+	id, err := q.browseCommit(q.ctx(), dir, data["Repo"].(*repoView).Name, ref)
 	if err != nil {
 		q.fail(fail("not_found", "no such branch, tag or commit"))
 		return
@@ -168,7 +179,11 @@ func (f *Forge) commits(q *rq, dir, ref, p, page string, data map[string]any) {
 	}
 	n, _ := strconv.Atoi(page)
 	n = max(n, 0)
-	cs, err := history(q.ctx(), dir, id, "", cp, n*50, 51)
+	spec := ""
+	if cp != "" {
+		spec = ":(literal)" + cp
+	}
+	cs, err := history(q.ctx(), dir, id, "", spec, n*50, 51)
 	if err != nil {
 		q.fail(err)
 		return
@@ -186,7 +201,7 @@ func (f *Forge) commits(q *rq, dir, ref, p, page string, data map[string]any) {
 }
 
 func (f *Forge) commitPage(q *rq, dir, rev string, data map[string]any) {
-	id, err := resolve(q.ctx(), dir, rev)
+	id, err := q.browseCommit(q.ctx(), dir, data["Repo"].(*repoView).Name, rev)
 	if err != nil || !shortHex.MatchString(rev) {
 		q.fail(fail("not_found", "no such commit"))
 		return
@@ -212,8 +227,9 @@ func (f *Forge) compare(q *rq, dir, base, head string, data map[string]any) {
 		q.render(200, "compare", data)
 		return
 	}
-	b, err1 := resolve(q.ctx(), dir, base)
-	h, err2 := resolve(q.ctx(), dir, head)
+	repo := data["Repo"].(*repoView).Name
+	b, err1 := q.browseCommit(q.ctx(), dir, repo, base)
+	h, err2 := q.browseCommit(q.ctx(), dir, repo, head)
 	if err1 != nil || err2 != nil {
 		q.fail(fail("not_found", "no such branch, tag or commit"))
 		return
@@ -237,7 +253,7 @@ func (f *Forge) archivePage(q *rq, dir, repo, ref, format string) {
 	if format != "zip" {
 		format = "tar.gz"
 	}
-	id, err := resolve(q.ctx(), dir, ref)
+	id, err := q.browseCommit(q.ctx(), dir, repo, ref)
 	if err != nil {
 		q.fail(fail("not_found", "no such branch, tag or commit"))
 		return
@@ -263,7 +279,7 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 		if st != "all" {
 			openp = &open
 		}
-		data["Issues"], data["State"], data["Query"] = f.issues(rv.Name, pulls, openp, q.r.URL.Query().Get("q")), cmp(st, "open"), q.r.URL.Query().Get("q")
+		data["Issues"], data["State"], data["Query"] = f.visibleIssues(q.p, rv.Name, pulls, openp, q.r.URL.Query().Get("q")), cmp(st, "open"), q.r.URL.Query().Get("q")
 		data["Title"] = rv.Name + " " + kind
 		q.render(200, "issues", data)
 		return
@@ -275,6 +291,11 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 	n, err := strconv.Atoi(num)
 	if err != nil || n <= 0 {
 		q.fail(notFound)
+		return
+	}
+	i, ok := f.visibleIssue(q.p, rv.Name, n)
+	if !ok || (i.Pull != nil) != pulls {
+		q.fail(fail("not_found", "no such %s", strings.TrimSuffix(kind, "s")))
 		return
 	}
 	if action != "" {
@@ -314,15 +335,21 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 		q.redirect(fmt.Sprintf("/%s/%s/%d", rv.Name, kind, n))
 		return
 	}
-	i, ok := f.issue(rv.Name, n)
-	if !ok || (i.Pull != nil) != pulls {
-		q.fail(fail("not_found", "no such %s", strings.TrimSuffix(kind, "s")))
-		return
-	}
 	data["Issue"], data["Title"] = i, i.Title
 	if i.Pull != nil {
-		i, _ = f.refreshPull(q.ctx(), rv.Name, n)
-		data["Issue"] = i
+		// Refresh writes a ref and merge simulation can write Git objects.
+		// Public visitors see the pinned review. Signed-in same-repository
+		// reviewers need the latest head to recognize stale line comments.
+		canUpdate := publicReadOnlyOrigin(q.r) == "" && !q.p.anonymous() &&
+			(rv.Name == i.Pull.HeadRepo || rv.Writer || (q.p.name() == i.Author && f.role(q.p, i.Pull.HeadRepo) >= RoleWrite))
+		if canUpdate {
+			i, err = f.refreshPull(q.ctx(), rv.Name, n)
+			if err != nil {
+				q.fail(err)
+				return
+			}
+			data["Issue"] = i
+		}
 		threads := make([]struct {
 			ID int
 			LineComment
@@ -332,14 +359,18 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 			threads[k].LineComment = c
 		}
 		data["LineThreads"] = threads
-		ms := f.checkMerge(q.ctx(), rv.Name, i)
-		data["Merge"] = ms
-		data["ReviewBase"] = ms.BaseSHA
+		var base string
+		if canUpdate {
+			ms := f.checkMerge(q.ctx(), rv.Name, i)
+			data["Merge"], base = ms, ms.BaseSHA
+		} else {
+			base, _ = resolve(q.ctx(), dir, "refs/heads/"+i.Pull.Base)
+		}
+		data["ReviewBase"] = base
 		checks, err := f.checksFor(q.p, rv.Name, i.Pull.HeadSHA)
 		if err == nil {
 			data["Checks"] = checks
 		}
-		base := ms.BaseSHA
 		if i.Pull.Merged {
 			if c, err := showCommit(q.ctx(), dir, i.Pull.MergeSHA); err == nil && len(c.Parents) > 0 {
 				base = c.Parents[0]

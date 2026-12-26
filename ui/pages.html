@@ -11,17 +11,17 @@
 {{template "foot" .}}{{end}}
 
 {{define "home"}}{{template "head" .}}
-<div class="bar"><h1>Repositories <span class="badge">{{len .Repos}}</span></h1>{{if .IsOwner}}<a class="primary" href="/-/new">New repository</a>{{end}}</div>
+<div class="bar"><h1>Repositories <span class="badge">{{len .Repos}}</span></h1>{{if .IsOwner}}<a class="primary" href="/-/new">{{template "icon" "plus"}}New repository</a>{{end}}</div>
 {{if .Query}}<p>Results for “{{.Query}}”. <a href="/">Show all</a></p>{{end}}
 {{if .Repos}}
 <ul class="projects">
 {{range .Repos}}<li>
 <div><a href="/{{.Name}}"><span class="initial" aria-hidden="true">{{slice .Name 0 1}}</span><strong>{{.Name}}</strong></a>
-<span class="badge">{{if .Public}}public{{else}}private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}
+<span class="badge">{{if .Public}}public{{else}}{{template "icon" "lock"}} private{{end}}</span>{{if .Mirror}} <span class="badge">mirror</span>{{end}}
 {{with .Description}}<p class="note">{{.}}</p>{{end}}</div>
-<span class="note">{{role .Role}}</span>
+<div class="access"><span class="note">{{role .Role}}</span>{{template "icon" "arrow"}}</div>
 </li>{{end}}</ul>
-{{else}}<p class="panel">{{if .Query}}No matching repositories.{{else}}No repositories to show.{{if not .Signed}} Sign in to see private repositories you were invited to.{{end}}{{end}}</p>{{end}}
+{{else}}<p class="panel">{{if .Query}}No matching repositories.{{else}}No repositories to show.{{if and (not .Signed) (not .PublicReadOnly)}} Sign in to see private repositories you were invited to.{{end}}{{end}}</p>{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "login"}}{{template "head" .}}
@@ -68,8 +68,8 @@
 <caption>Your tokens{{if .Owner}} (as owner, everyone's){{end}}</caption>
 <thead><tr><th scope="col">Name</th><th scope="col">User</th><th scope="col">Access</th><th scope="col">Expires</th><th scope="col">State</th></tr></thead>
 <tbody>
-{{range .Tokens}}<tr><td data-label="Name">{{.Name}} <span class="note mono">{{.ID}}</span></td><td data-label="User">{{.User}}</td><td data-label="Access">{{if .Write}}read and write{{else}}read only{{end}}{{with .Repos}}; only {{join . ", "}}{{end}}</td><td data-label="Expires">{{date .Expires}}</td>
-<td data-label="State">{{if .Revoked}}revoked{{else}}<form method="post" action="/-/tokens"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="revoke" value="{{.ID}}"><button aria-label="Revoke token {{.Name}} {{.ID}}">Revoke</button></form>{{end}}</td></tr>
+{{range .Tokens}}<tr><td data-label="Name">{{.Name}} <span class="note mono">{{.ID}}</span></td><td data-label="User">{{.User}}</td><td data-label="Access">{{if .GitOnly}}Git only · read and write{{else if .Write}}read and write{{else}}read only{{end}}{{with .Repos}}; only {{join . ", "}}{{end}}</td><td data-label="Expires">{{date .Expires}}</td>
+<td data-label="State">{{if .Revoked}}revoked{{else if .Expired}}expired{{else}}<form method="post" action="/-/tokens"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="revoke" value="{{.ID}}"><button aria-label="Revoke token {{.Name}} {{.ID}}">Revoke</button></form>{{end}}</td></tr>
 {{else}}<tr><td colspan="5">No tokens.</td></tr>{{end}}
 </tbody>
 </table>
@@ -101,7 +101,7 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="rn">Name</label><input id="rn" name="name" value="{{.Name}}" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,79}">
 <label for="rd">Description</label><input id="rd" name="description">
-<fieldset><legend>Visibility</legend>
+<fieldset><legend>Visibility</legend>{{with .ReadOnlyURL}}<p class="note">The owner can publish public repositories at {{.}}. Check the full history and release files first.</p>{{end}}
 <label class="check"><input type="radio" name="visibility" value="private" checked> Private: only people you invite</label>
 <label class="check"><input type="radio" name="visibility" value="public"> Public: anyone can read and clone; only invited writers push</label>
 </fieldset>
@@ -113,7 +113,9 @@
 <h1>Instance settings</h1>
 <div class="panel">
 <strong>Signed in as {{.Me}}</strong> · {{if .Sol}}Sol{{else}}Web{{end}}
-<p>Web remote · {{with .WebBase}}<code>{{.}}</code>{{else}}No usable URL configured{{end}}</p>
+<p>{{if .HostDevice}}Sol host · <strong>{{.HostDevice}}</strong>{{else}}Gitbox instance{{end}}{{with .PeerID}} · Current device <code>{{short .}}</code>{{end}}</p>
+<p>Git listener · {{if .MainBound}}Listening{{else}}Not listening{{end}} · {{with .WebBase}}<code>{{.}}</code>{{else}}No usable URL configured{{end}}</p>
+<p>Public read-only site · {{with .ReadOnlyURL}}<code>{{.}}</code> · {{if $.PublicBound}}Listening locally{{else}}Not listening{{end}}{{else}}Disabled{{end}}</p>
 <p>Repositories live in <code>repos/</code> under this instance’s data directory on the host (Sol uses <code>$SOL_APP_DATA</code>, standalone uses <code>-data</code>). Releases are in <code>releases/</code>.</p>
 <a href="#mirror">GitHub and other mirrors</a> · <a href="#accounts">Accounts</a> · <a href="/-/tokens">Access tokens</a>
 </div>
@@ -155,21 +157,23 @@
 <summary>{{template "icon" "code"}}Clone</summary>
 <div class="panel">
 {{if not .Ref}}<p>If you pushed master first, use <code>git clone --branch master</code> followed by the remote URL.</p>{{end}}
-{{with .WebRemote}}<p><label for="web-url">Web remote</label><textarea id="web-url" readonly rows="2" class="mono wide" spellcheck="false">git clone '{{.}}'</textarea></p>
-<p class="note">For HTTPS authentication, use your Gitbox user name and a {{if $.Signed}}<a href="/-/tokens">Gitbox token</a>{{else}}Gitbox token{{end}} as the password. Keep credentials out of the URL.</p>{{end}}
+{{with .WebRemote}}<p><label for="clone-address">Clone URL</label><input class="mono wide" id="clone-address" readonly value="{{.}}"></p>
+<p><label for="web-url">Clone from a terminal</label><textarea id="web-url" readonly rows="2" class="mono wide" spellcheck="false">git clone '{{.}}'</textarea></p>
+{{if not $.PublicReadOnly}}<p class="note">For HTTPS authentication, use your Gitbox user name and a {{if $.Signed}}<a href="/-/tokens">Gitbox token</a>{{else}}Gitbox token{{end}} as the password. Keep credentials out of the URL.</p>{{end}}{{end}}
 {{with .DeviceRemote}}<p><label for="sol-url">Sol devices with git-remote-sol</label><textarea id="sol-url" readonly rows="2" class="mono wide" spellcheck="false">git clone '{{.}}'</textarea></p>{{end}}
 {{if not (or .WebRemote .DeviceRemote)}}<p>No usable clone URL configured. Ask the instance owner for a remote.</p>{{end}}
 {{if .Repo.Mirror}}<p>This mirror is read-only.</p>
 {{else if and .Repo.Writer (or .WebRemote .DeviceRemote)}}
-<p>For a local <code>master</code> branch with no origin, add the remote once. Use your branch name if different. Branch rules apply.</p>
+<p>Push an existing branch without an origin. Replace <code>master</code> if your branch differs.</p>
 <pre tabindex="0">git remote add origin '{{or .WebRemote .DeviceRemote}}'
 git push origin master</pre>
 <p class="note">Already have an origin? Use <code>gitbox</code> in place of <code>origin</code> in both commands.</p>
 {{end}}
+{{if and .IsOwner (not .Repo.Mirror)}}<p><a href="/{{.Repo.Name}}/settings#runner">Set up Git for an agent</a></p>{{end}}
 </div></details>{{end}}
 
 {{define "repo"}}{{template "head" .}}
-<h1>{{.Repo.Name}}</h1>
+<div class="bar repo-title"><h1>{{.Repo.Name}}</h1>{{if .Ref}}<a class="quiet" href="/{{.Repo.Name}}/find?ref={{.Ref}}">{{template "icon" "search"}}Find file</a>{{end}}</div>
 {{with .Repo.Description}}<p class="note">{{.}}</p>{{end}}
 {{if not .Ref}}<p>No default branch to display. <a href="/{{.Repo.Name}}/branches">Check branches</a></p>{{end}}
 <div class="file-actions">
@@ -181,9 +185,9 @@ git push origin master</pre>
 {{template "clone" .}}
 </div>
 {{if .Ref}}
-{{with .Last}}<div class="latest"><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}} · {{date .Time}}</span></div>{{end}}
+{{with .Last}}<div class="latest"><a href="/{{$.Repo.Name}}/commit/{{.ID}}">{{template "icon" "commit"}}<strong>{{.Subject}}</strong> <code>{{.Short}}</code></a> <span class="note">{{.Author}} · {{date .Time}}</span></div>{{end}}
 {{template "entries" .}}
-{{with .Readme}}<section aria-labelledby="readme-h"><h2 id="readme-h">{{$.ReadmeName}}</h2>{{if markdownFile $.ReadmeName}}<div class="readme markdown">{{markdown .}}</div>{{else}}<pre class="readme">{{.}}</pre>{{end}}{{if $.ReadmeCut}}<p class="note">Cut short.</p>{{end}}</section>{{end}}
+{{with .Readme}}<section class="document" aria-labelledby="readme-h"><h2 id="readme-h">{{$.ReadmeName}}</h2>{{if markdownFile $.ReadmeName}}<div class="readme markdown">{{markdown .}}</div>{{else}}<pre class="readme">{{.}}</pre>{{end}}{{if $.ReadmeCut}}<p class="note">Cut short.</p>{{end}}</section>{{end}}
 {{end}}
 {{if and .Signed .Repo.Forks}}<details class="fork"><summary>{{template "icon" "branch"}}Fork repository</summary>
 <form method="post" action="/{{.Repo.Name}}/fork" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="fk">Name of your fork</label><input id="fk" name="name" required><button>Fork</button></form></details>{{end}}
@@ -197,7 +201,7 @@ git push origin master</pre>
 
 {{define "tree"}}{{template "head" .}}
 <h1>{{if .Path}}{{.Path}}{{else}}{{.Repo.Name}}{{end}}</h1>
-{{template "path" .}}
+<div class="bar">{{template "path" .}}<a class="quiet" href="/{{.Repo.Name}}/find?ref={{.Ref}}">{{template "icon" "search"}}Find file</a></div>
 {{template "entries" .}}
 <p><a href="/{{.Repo.Name}}/commits?ref={{.Ref}}&amp;path={{.Path}}">History of this folder</a></p>
 {{template "foot" .}}{{end}}
@@ -205,12 +209,12 @@ git push origin master</pre>
 {{define "blob"}}{{template "head" .}}
 <h1>{{.Path}}</h1>
 {{template "path" .}}
-<p>{{size .Size}}{{if .Repo.Public}} · <a href="/{{.Repo.Name}}/raw?ref={{.Commit}}&amp;path={{.Path}}">Raw (pinned commit)</a>{{end}} · <a href="/{{.Repo.Name}}/commits?ref={{.Ref}}&amp;path={{.Path}}">History</a></p>
+<p>{{size .Size}}{{if .Repo.Public}} · <a href="/{{.Repo.Name}}/raw?ref={{.Commit}}&amp;path={{.Path}}">Raw (pinned commit)</a>{{end}} · <a href="/{{.Repo.Name}}/commits?ref={{.Ref}}&amp;path={{.Path}}">History</a>{{if not .Binary}} · <a href="/{{.Repo.Name}}/blame?ref={{.Commit}}&amp;path={{.Path}}">Blame</a>{{end}}</p>
 {{if .Binary}}<p>This file is binary.{{if .Repo.Public}} Use Raw to download it.{{end}}</p>{{else}}
 <table class="code"><caption class="visually-hidden">Contents of {{.Path}}</caption><tbody>
 {{range $i, $l := .Lines}}<tr><th scope="row" class="ln">{{add $i 1}}</th><td><pre>{{$l}}</pre></td></tr>
 {{end}}</tbody></table>{{end}}
-{{if .Cut}}<p class="note">Only the first 2 MiB is shown.</p>{{end}}
+{{if .Cut}}<p class="note">Preview limited to 2 MiB or 10,000 lines.</p>{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "commitlist"}}<ol class="list commits">{{range .}}<li><a href="/{{$.Repo}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}} <span class="note">{{.Author}}, {{date .Time}}</span></li>{{end}}</ol>{{end}}
@@ -250,11 +254,14 @@ git push origin master</pre>
 {{template "foot" .}}{{end}}
 
 {{define "issues"}}{{template "head" .}}
-<h1>{{if eq .Kind "pulls"}}Pull requests{{else}}Issues{{end}}</h1>
-<p><a href="?state=open">Open</a> · <a href="?state=closed">Closed</a> · <a href="?state=all">All</a>{{if .Signed}} · <a href="/{{.Repo.Name}}/{{.Kind}}/new">New {{if eq .Kind "pulls"}}pull request{{else}}issue{{end}}</a>{{end}}</p>
-<form method="get" class="inline" role="search" aria-label="{{.Kind}}"><input type="hidden" name="state" value="{{.State}}"><label for="iq">Search</label> <input id="iq" name="q" type="search" value="{{.Query}}"> <button>Search</button></form>
-<ul class="list">{{range .Issues}}<li><a href="/{{$.Repo.Name}}/{{$.Kind}}/{{.Number}}">#{{.Number}} {{.Title}}</a> <span class="badge">{{if .Pull}}{{if .Pull.Merged}}merged{{else if .Open}}open{{else}}closed{{end}}{{else}}{{if .Open}}open{{else}}closed{{end}}{{end}}</span> <span class="note">by {{.Author}}, {{date .Created}}</span></li>
-{{else}}<li>Nothing here.</li>{{end}}</ul>
+<div class="bar"><h1>{{if eq .Kind "pulls"}}Pull requests{{else}}Issues{{end}}</h1>{{if .Signed}}<a class="primary" href="/{{.Repo.Name}}/{{.Kind}}/new">{{template "icon" "plus"}}New {{if eq .Kind "pulls"}}pull request{{else}}issue{{end}}</a>{{end}}</div>
+<div class="bar"><nav class="filter" aria-label="State">
+<a href="?state=open&amp;q={{.Query}}" {{if eq .State "open"}}aria-current="page"{{end}}>Open</a>
+<a href="?state=closed&amp;q={{.Query}}" {{if eq .State "closed"}}aria-current="page"{{end}}>Closed</a>
+<a href="?state=all&amp;q={{.Query}}" {{if eq .State "all"}}aria-current="page"{{end}}>All</a></nav>
+<form method="get" class="inline" role="search" aria-label="{{.Kind}}"><input type="hidden" name="state" value="{{.State}}"><label class="visually-hidden" for="iq">Search</label> <input placeholder="Search {{.Kind}}" id="iq" name="q" type="search" value="{{.Query}}"> <button>Search</button></form>
+</div><ul class="records">{{range .Issues}}<li><a href="/{{$.Repo.Name}}/{{$.Kind}}/{{.Number}}">#{{.Number}} {{.Title}}</a> <span class="badge">{{if .Pull}}{{if .Pull.Merged}}merged{{else if .Open}}open{{else}}closed{{end}}{{else}}{{if .Open}}open{{else}}closed{{end}}{{end}}</span> <span class="note">by {{.Author}}, {{date .Created}}</span></li>
+{{else}}<li>No matching {{if eq .Kind "pulls"}}pull requests{{else}}issues{{end}}.</li>{{end}}</ul>
 {{template "foot" .}}{{end}}
 
 {{define "newissue"}}{{template "head" .}}
@@ -327,7 +334,7 @@ git push origin master</pre>
 <button>Merge</button></form>{{else}}<p>Ready to merge; a writer can merge it.</p>{{end}}{{end}}{{end}}
 {{end}}
 <h2>Comments</h2>
-<ul class="list">{{range .Issue.Comments}}<li><strong>{{.Author}}</strong> <span class="note">{{date .Created}}</span><div class="readme markdown">{{markdown .Body}}</div></li>{{else}}<li>No comments.</li>{{end}}</ul>
+<ul class="records">{{range .Issue.Comments}}<li><strong>{{.Author}}</strong> <span class="note">{{date .Created}}</span><div class="readme markdown">{{markdown .Body}}</div></li>{{else}}<li>No comments.</li>{{end}}</ul>
 {{if .Signed}}
 <form method="post" action="/{{.Repo.Name}}/{{.Kind}}/{{.Issue.Number}}/comment" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -339,10 +346,10 @@ git push origin master</pre>
 {{template "foot" .}}{{end}}
 
 {{define "releases"}}{{template "head" .}}
-<h1>Releases</h1>
-{{if .Repo.Writer}}<p><a href="/{{.Repo.Name}}/releases/new">New release</a></p>{{end}}
+<div class="bar"><h1>Releases</h1>
+{{if .Repo.Writer}}<a class="primary" href="/{{.Repo.Name}}/releases/new">{{template "icon" "plus"}}New release</a>{{end}}</div>
 <p class="note">Install from a release's signed manifest, never from a branch. Public key: <a href="/-/release-key">/-/release-key</a>.</p>
-<ul class="list">{{range .Releases}}<li><a href="/{{$.Repo.Name}}/release?tag={{.Tag}}"><strong>{{.Title}}</strong></a> <span class="badge">{{if .Draft}}draft{{else}}published{{end}}</span> <span class="note">{{.Tag}} at <span class="mono">{{short .Commit}}</span>, {{len .Assets}} files</span></li>{{else}}<li>No releases.</li>{{end}}</ul>
+<ul class="records">{{range .Releases}}<li><a href="/{{$.Repo.Name}}/release?tag={{.Tag}}"><strong>{{.Title}}</strong></a> <span class="badge">{{if .Draft}}draft{{else}}published{{end}}</span> <span class="note">{{.Tag}} at <span class="mono">{{short .Commit}}</span>, {{len .Assets}} files</span></li>{{else}}<li>No releases.</li>{{end}}</ul>
 {{template "foot" .}}{{end}}
 
 {{define "newrelease"}}{{template "head" .}}
@@ -391,7 +398,7 @@ git push origin master</pre>
 <h1>Repository settings</h1>
 <nav aria-label="Repository settings" class="settings-links">
 {{if .CanGitHub}}<a href="#github">GitHub</a>{{end}}
-<a href="#general">General</a><a href="#members">Members</a>
+{{if and .IsOwner (not .Repo.Mirror)}}<a href="#runner">Agent access</a>{{end}}<a href="#general">General</a><a href="#members">Members</a><a href="#protection">Branches</a>
 </nav>
 <p class="note storage">{{template "icon" "server"}} Storage · <code>repos/{{.Repo.Name}}.git</code> in instance data{{if .Meta.Mirror}} · Read-only mirror{{end}}</p>
 {{if .Meta.Mirror}}
@@ -405,14 +412,30 @@ git push origin master</pre>
 <button>Sync mirror</button>
 </form>{{end}}
 {{end}}
+{{if and .IsOwner (not .Repo.Mirror)}}
+<details id="runner" class="panel">
+<summary>{{template "icon" "key"}} Agent access · {{len .Grants}} unexpired {{if eq (len .Grants) 1}}grant{{else}}grants{{end}}</summary>
+{{range .Grants}}<form action="/-/tokens" method="post" class="bar">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="revoke" value="{{.ID}}">
+<span>{{.User}} · <code>{{.ID}}</code> · expires {{date .Expires}}</span>
+<button aria-label="Revoke grant {{.ID}} for {{.User}}">Revoke</button></form>{{end}}
+<p>Private HTTP listener · {{if .MainBound}}Listening{{else}}Not listening{{end}}. Verify the route on the client.</p>
+<p>{{with .HostDevice}}Host <strong>{{.}}</strong> · {{end}}{{with .RemoteHost}}Configured remote <code>{{.}}</code>{{else}}No web remote configured{{end}}</p>
+<p>On the paired client, check the private GitBox route. The worker needs access to its local Solnet proxy.</p>
+<pre>route=$(ritbox discover -peer {{if .PeerArg}}{{.PeerArg}}{{else}}DEVICE{{end}})</pre>
+<p>In the trusted checkout, preview the setup before granting access.</p>
+<pre>ritbox connect -repo {{.Repo.Name}} -route "$route" -dry-run</pre>
+<p>Have the owner pipe a seven-day <code>git.runner.grant</code> for this repository into the same command without <code>-dry-run</code>. Never paste credentials into chat. Use <a href="/-/tokens">Access tokens</a> to revoke it.</p>
+<p>Once connected, use <code>git push origin master</code> or your own branch. Branch protections still apply. GitHub publishing is separate.</p>
+</details>{{end}}
 {{template "github" .}}
 <h2 id="general">General</h2>
 <form method="post" action="/{{.Repo.Name}}/settings" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="sd">Description</label><input id="sd" name="description" value="{{.Meta.Description}}">
-<fieldset><legend>Visibility</legend>
+<fieldset><legend>Visibility</legend>{{with .ReadOnlyURL}}<p class="note">The owner can publish public repositories at {{.}}. Check the full history and release files first.</p>{{end}}
 <label class="check"><input type="radio" name="visibility" value="private" {{if not .Meta.Public}}checked{{end}}> Private</label>
-<label class="check"><input type="radio" name="visibility" value="public" {{if .Meta.Public}}checked{{end}}> Public (anyone reads; only members write)</label>
+<label class="check"><input type="radio" name="visibility" value="public" {{if and .ReadOnlyURL (not .IsOwner) (not .Meta.Public)}}disabled{{end}} {{if .Meta.Public}}checked{{end}}> Public · Anyone can read and clone</label>
 </fieldset>
 <label for="sa">Approving reviews needed to merge</label><input id="sa" name="approvals" type="number" min="0" max="10" value="{{.Meta.Approvals}}">
 <label class="check"><input type="checkbox" name="forks" {{if .Meta.Forks}}checked{{end}}> Allow signed-in readers to fork</label>
@@ -421,7 +444,7 @@ git push origin master</pre>
 </form>
 <h2 id="members">Members</h2>
 <table class="tokens"><caption class="visually-hidden">Members</caption><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Change</th></tr></thead><tbody>
-{{range .Members}}<tr><td data-label="User">{{.Name}}</td><td data-label="Role">{{role .Role}}</td><td data-label="Change"><form method="post" action="/{{$.Repo.Name}}/settings/member" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}"><label for="mr-{{.Name}}" class="visually-hidden">Role for {{.Name}}</label><select id="mr-{{.Name}}" name="role"><option value="reader">reader</option><option value="writer">writer</option><option value="admin">admin</option><option value="none">remove</option></select> <button>Apply</button></form></td></tr>
+{{range .Members}}<tr><td data-label="User">{{.Name}}</td><td data-label="Role">{{role .Role}}</td><td data-label="Change"><form method="post" action="/{{$.Repo.Name}}/settings/member" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="user" value="{{.Name}}"><label for="mr-{{.Name}}" class="visually-hidden">Role for {{.Name}}</label><select id="mr-{{.Name}}" name="role"><option value="reader" {{if eq (role .Role) "reader"}}selected{{end}}>reader</option><option value="writer" {{if eq (role .Role) "writer"}}selected{{end}}>writer</option><option value="admin" {{if eq (role .Role) "admin"}}selected{{end}}>admin</option><option value="none">remove</option></select> <button>Apply</button></form></td></tr>
 {{else}}<tr><td colspan="3">No members yet.</td></tr>{{end}}</tbody></table>
 <h3>Invite someone</h3>
 <form method="post" action="/{{.Repo.Name}}/settings/invite" class="stack">
@@ -434,7 +457,7 @@ git push origin master</pre>
 {{with .Invites}}<table class="tokens"><caption>Open invitations</caption><thead><tr><th scope="col">ID</th><th scope="col">Role</th><th scope="col">For</th><th scope="col">Expires</th><th scope="col">Revoke</th></tr></thead><tbody>
 {{range .}}<tr><td data-label="ID" class="mono">{{.ID}}</td><td data-label="Role">{{role .Role}}</td><td data-label="For">{{.User}}</td><td data-label="Expires">{{date .Expires}}</td><td data-label="Revoke"><form method="post" action="/{{$.Repo.Name}}/settings/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button>Revoke {{.ID}}</button></form></td></tr>{{end}}
 </tbody></table>{{end}}
-<h2>Protected branches</h2>
+<h2 id="protection">Protected branches</h2>
 <p class="note">Direct pushes and deletions of protected branches are refused; changes arrive through reviewed pull requests. Force pushes, ref deletions and moving tags are refused everywhere.</p>
 <ul class="list">{{range .Meta.Protected}}<li><strong>{{.Pattern}}</strong>: direct pushes by {{if eq .Push "admins"}}admins only{{else}}nobody{{end}}
 <form method="post" action="/{{$.Repo.Name}}/settings/protect" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="pattern" value="{{.Pattern}}"><input type="hidden" name="push" value=""><button>Remove rule {{.Pattern}}</button></form></li>{{else}}<li>None.</li>{{end}}</ul>

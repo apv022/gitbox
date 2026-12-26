@@ -105,7 +105,7 @@ func (f *Forge) endSession(w http.ResponseWriter, r *http.Request) {
 		delete(f.sessions, c.Value)
 		f.smu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: r.TLS != nil || f.secure(), SameSite: http.SameSiteStrictMode})
 }
 
 func (f *Forge) secure() bool { return strings.HasPrefix(f.cfg.PublicURL, "https://") }
@@ -133,6 +133,7 @@ func setHeaders(h http.Header) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("X-Frame-Options", "DENY")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cache-Control", "private, no-store")
 }
 
@@ -140,10 +141,10 @@ func setHeaders(h http.Header) {
 // accounts and tokens. Sol caller headers mean nothing here.
 func (f *Forge) publicHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for k := range r.Header {
-			if strings.HasPrefix(k, "Sol-") {
-				r.Header.Del(k)
-			}
+		setHeaders(w.Header())
+		m := gitPath.FindStringSubmatch(r.URL.Path)
+		if !acceptDomain(w, r, f.cfg.PublicURL, m != nil) {
+			return
 		}
 		if f.rawFile(w, r) {
 			return
@@ -151,8 +152,12 @@ func (f *Forge) publicHandler() http.Handler {
 		if f.serveLFS(w, r) {
 			return
 		}
+		if m != nil {
+			// A browser session is not a credential for Git RPCs.
+			r.Header.Del("Cookie")
+		}
 		p, sess, err := f.webPrincipal(r)
-		if m := gitPath.FindStringSubmatch(r.URL.Path); m != nil {
+		if m != nil {
 			if err != nil {
 				challenge(w, f.cfg.SiteName)
 				return
@@ -160,9 +165,11 @@ func (f *Forge) publicHandler() http.Handler {
 			f.serveGitHTTP(w, r, p, m)
 			return
 		}
-		setHeaders(w.Header())
 		if err != nil {
 			challenge(w, f.cfg.SiteName)
+			return
+		}
+		if !f.limitWebForm(w, r, p) {
 			return
 		}
 		q := &rq{f: f, w: w, r: r, p: p}
@@ -293,6 +300,10 @@ func (f *Forge) special(q *rq, rest string) {
 		q.w.Header().Set("Content-Type", "image/svg+xml")
 		q.w.Header().Set("Cache-Control", "max-age=3600")
 		q.w.Write(b)
+	case "appearance":
+		f.appearancePage(q)
+	case "appearance.css":
+		f.appearanceCSS(q)
 	case "style.css":
 		b, _ := uiFS.ReadFile("ui/style.css")
 		q.w.Header().Set("Content-Type", "text/css; charset=utf-8")

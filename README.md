@@ -323,23 +323,12 @@ existing Solnet listener, an owner-issued Git-only grant and ordinary
 `git push origin master`. GitHub publication is a separate explicit
 owner operation. `sol://` shell remotes still depend on Sol support (TASKS.md).
 
-### Optional HTTPS front door on your domain
+### Optional public read-only domain
 
-Put the listener behind a TLS reverse proxy for a name such as `git.example.com`, or give
-Gitbox a certificate itself:
-
-```sh
-ritbox admin -data "$SOL_APP_DATA" config -http 127.0.0.1:8080 -url https://git.example.com
-# or terminate TLS in Gitbox:
-ritbox admin -data "$SOL_APP_DATA" config -http :443 -url https://git.example.com -tls-cert cert.pem -tls-key key.pem
-```
-
-Then make the repositories you want public (`sol do git.repo.set --name demo --public true`)
-and invite people (`sol do git.invite --name demo --role writer`). Opening a port, DNS and
-certificates are yours to set up when you decide to go live; nothing here does it.
-
-`ritbox serve -data DIR -http ADDR` runs the same web and HTTPS Git without Sol (for a test
-host or a restored copy).
+Use the [Sol gateway and reverse proxy guide](DEPLOY.md) for a separate
+loopback origin with canonical HTTPS clone links. Keep the authenticated
+listener private. The [Cloudflare Tunnel fallback](TUNNEL.md) also needs
+no inbound router port. The default install exposes neither route.
 
 ## Mirrors and moving from GitHub or Forgejo
 

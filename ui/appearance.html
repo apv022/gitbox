@@ -1,0 +1,25 @@
+{{define "appearance-link"}}<link rel="stylesheet" href="/-/appearance.css{{if eq .Section "appearance"}}?editor=1{{with .AppearancePreview}}&amp;preview={{.}}{{end}}{{end}}">{{end}}
+{{define "appearance"}}{{template "head" .}}
+<h1>Appearance</h1>
+{{if .AppearancePreview}}<p role="status">Preview only. <a href="/-/appearance">Discard preview</a></p>{{else}}<p class="note">Changes apply to {{if .Sol}}this Sol device{{else}}this browser{{end}} only.</p>{{end}}
+<form method="post" action="/-/appearance" class="stack appearance">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<fieldset><legend>Theme</legend>
+<div class="modes">
+<label><input type="radio" name="mode" value="system" {{if eq .Choice.Mode "system"}}checked{{end}}>System</label>
+<label><input type="radio" name="mode" value="light" {{if eq .Choice.Mode "light"}}checked{{end}}>Light</label>
+<label><input type="radio" name="mode" value="dark" {{if eq .Choice.Mode "dark"}}checked{{end}}>Dark</label>
+</div></fieldset>
+<fieldset><legend>Accent color</legend>
+<div class="accents">
+{{range .Presets}}
+<label><input type="radio" name="accent" value="{{.Name}}" {{if eq $.Choice.Accent .Name}}checked{{end}}><span class="swatch {{.Name}}" aria-hidden="true"></span>{{.Label}}</label>
+{{end}}
+<label><input type="radio" name="accent" value="custom" {{if eq .Choice.Accent .Choice.Custom}}checked{{end}}>Custom</label>
+</div>
+<div class="picker"><label for="custom-color">Custom color</label><input id="custom-color" type="color" name="custom" value="{{.Choice.Custom}}" aria-describedby="color-guide"></div>
+<p class="note" id="color-guide">Choose Custom to use the color picker. Gitbox adjusts brightness for readable text.</p>
+</fieldset>
+<div class="appearance-actions"><button name="op" value="preview">Preview</button><button name="op" value="save" class="primary">Save</button><button name="op" value="reset">Reset</button></div>
+</form>
+{{template "foot" .}}{{end}}

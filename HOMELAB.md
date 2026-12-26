@@ -66,82 +66,63 @@ sol service add gitbox-web 8082 --http
 sol restart
 ```
 
-On the owner device, after this build is installed, grant a dedicated
-writer seven days on the existing repository. The second command returns a
-secret once. Run privately with shell tracing and transcript logging off.
-Transfer only its token value through a private credential manager.
-Use a distinct user per repo. Never give the runner an owner token or a PAT.
+### Set up a shell worker without pasting credentials
+
+Install the same reviewed `ritbox` executable on the trusted paired client
+and worker. Use a clean checkout and a dedicated Unix account with Git and
+git-credential-cache. Ensure that only the intended worker can use its
+credential socket. Disable shell tracing, Git tracing, terminal capture
+and credential logging. Keep untrusted Git configs, hooks and URL rewrites
+out of the checkout. Verify the host-service mapping independently.
+
+The owner can create a private repo first with `sol do git.create --name pilot --json`.
+From the paired client, discover its live service and check the setup inside
+the worker. The example assumes a preconfigured SSH alias to the owner
+host and an existing isolated, rootless container named worker with access
+to the paired client's Solnet proxy on its own loopback. Avoid forwarding
+SSH agents or mounting admin sockets, Sol files or the owner's home into it.
+If the proxy is unavailable, stop and arrange a restricted route first.
 
 ```sh
-sol do git.runner.grant --name coder-pilot --user raygent-pilot --dry-run --json
-sol do git.runner.grant --name coder-pilot --user raygent-pilot --json
+route=$(ritbox discover -peer homelab) || exit 1
+docker exec -w /work worker ritbox connect -repo pilot -route "$route" -dry-run
 ```
 
-Alternatively, on the hosting node, use
-`ritbox admin -data "$data" runner-grant -name coder-pilot -user raygent-pilot`.
-The grant creates a writer if new. Existing users must be enabled writers
-on this repo. The token works only with smart HTTP, including clone and
-fetch. It cannot log into the UI, upload LFS objects, administer repos,
-or override protected refs. Sol agent streams still refuse receive-pack.
-List IDs with `sol do git.tokens --json`, revoke via
-`sol do git.token.revoke --id ID --json`, and remove the writer membership
-in Settings when retiring the runner. Rotation requires revoking the old ID.
-
-## Set origin in the actual Raygent checkout
-
-Test **inside the runner's network and user context**. The example uses a
-Solnet SOCKS proxy already available to that context. Where needed on a
-paired device use `sol do sol.solnet.set --state on --proxy 1055`.
-Loopback in an isolated Workbox may differ from the host's. Stop if no
-private route exists. Keep network restrictions in place. The unauthenticated
-probe should report Git's advertisement or a Basic challenge for private repos.
+Use a full device ID for ambiguous names and `-service NAME` for a different
+private service. Verify the printed canonical device ID and port. Only use
+a route obtained from your own trusted paired client. A route identifies
+a destination and grants no access by itself. The owner runs this pipeline
+from the client, directly feeding the grant to the worker. The SSH
+transport can be replaced with another private owner-controlled pipe.
 
 ```sh
-url=http://homelab.sol:8082/coder-pilot.git
-proxy=socks5h://127.0.0.1:1055
-curl -q --noproxy '' --proxy "$proxy" -sS -D - -o /dev/null "$url/info/refs?service=git-upload-pack"
+ssh forge-owner sol do git.runner.grant --name pilot --user pilot-worker --json |
+  docker exec -i -w /work worker ritbox connect -repo pilot -route "$route"
 ```
 
-In a trusted checkout, preserve the current single GitHub origin as
-`upstream` only if it is the intended upstream, has no embedded credentials
-and that name is free. Run `git remote rename origin upstream` once in that
-case. Leave an already correct origin alone. The following Bash example
-checks both resolved URL lists before accessing the private remote. It
-stops on multiple destinations, an existing push override, a mirror, or
-missing master. If the branch has another name, use that name deliberately.
-Do not rename branches or unprotect them for a runner.
+For a new checkout add `-clone /work/pilot -branch master` to both checks
+and setup, choosing an existing branch. If origin already points elsewhere,
+use `-remote gitbox` in both and push to gitbox explicitly. On the trusted
+paired shell itself, `-peer homelab` can replace `-route "$route"`.
+Discovery checks the running app and private HTTP service. Setup verifies
+the grant over SOCKS, caches it in memory for an hour and configures the
+checkout. Keep .sol hosts out of NO_PROXY for every command. Inside the
+worker, after committing to your intended branch, use ordinary Git.
 
-```bash
-(
-  set -eu
-  git show-ref --verify --quiet refs/heads/master
-  if ! git remote | grep -qx origin; then git remote add origin "$url"; fi
-  test "$(git remote get-url --all origin)" = "$url"
-  test "$(git remote get-url --push --all origin)" = "$url"
-  ! git config --get-all remote.origin.pushurl >/dev/null || exit 1
-  test "$(git config --bool --get remote.origin.mirror || echo false)" = false
-  git config --local remote.origin.proxy "$proxy"
-  git config --local "http.$url.followRedirects" false
-  git config --local credential.useHttpPath true
-  git config --local "credential.$url.username" raygent-pilot
-  git config --local --replace-all "credential.$url.helper" ''
-  git config --local --add "credential.$url.helper" 'cache --timeout=3600'
-  git ls-remote origin
-  git push origin master
-)
+```sh
+git remote get-url origin
+git push -u origin master
+git pull --ff-only
 ```
 
-Enter the GitBox runner token at Git's password prompt in a private
-interactive session as the same OS user. The cache is temporary. For
-unattended runs replace the cache with a host keyring or a runner-provided
-credential helper that checks protocol, host, username and repository path.
-Keep secrets out of tracked files, URLs, arguments, chat and logs. Never
-use Git's plaintext store. With verified direct system routing or local
-loopback on Homelab, omit the proxy configuration and adapt the URL.
-Check that NO_PROXY cannot bypass the private route. An empty GitBox
-repository initially points HEAD at main. Pushing master preserves both
-names. Use `git clone --branch master` when needed. Reconcile divergent
-history via fetch and review, without force.
+Only the named repository accepts the seven-day Git-only grant. It cannot
+log in, upload LFS, bypass protections or publish to GitHub. Agent streams
+through Sol still refuse writes. Anyone controlling the worker can use
+its credential, even after the cache expires if copied. Revoke the printed
+ID on the host with `sol do git.token.revoke --id ID --json` after use or
+failed setup. List IDs with `sol do git.tokens --json`. Revoke before
+refreshing the cache through another owner pipe. Remove writer membership
+in repository settings when retiring the worker.
 
 ## Publish separately from GitBox
 
@@ -172,3 +153,45 @@ Owner-only actions `git.github.connect` (refresh existing destination),
 `git.github.disconnect` support dry runs without sending a PAT via Sol.
 The GitHub connection is independent of checkout remotes. No GitHub
 credential goes to Raygent.
+
+## Inspect, retire and roll back
+
+Use Instance settings to see which local listeners are bound. A local bind
+does not establish end-to-end reachability. Run discovery again after any
+service change. In a private checkout check `git remote get-url origin`,
+`git config --get remote.origin.proxy` and
+`GIT_TERMINAL_PROMPT=0 git ls-remote origin`. If the route changes,
+revoke the previous grant and use a new checkout or a reviewed alternate
+remote. A successful public fetch alone does not prove push permission.
+
+In Repository settings → Agent access, review dedicated users, grant IDs
+and expiry dates. Revoke there or through Access tokens. Membership and
+account status can independently block an unexpired grant. Inspect host
+records with `sol do git.tokens --json`. Revocation persists after restart.
+Before retiring a worker, revoke the server grant, remove its membership
+and destroy the disposable checkout under the worker's normal retention
+policy. On a retained trusted checkout, after checking that the selected
+remote belongs to GitBox, clear its path-specific credentials and remove
+only that remote. Replace origin and the user as appropriate. Preserve any
+remote-tracking refs you still need before removing a remote.
+
+```sh
+url=$(git remote get-url origin) || exit 1
+printf 'url=%s\nusername=%s\n\n' "$url" pilot-worker | git credential reject
+git remote remove origin
+git config --local --remove-section "credential.$url"
+git config --local --remove-section "http.$url"
+```
+
+For a reviewed source update use the exact approved commit, a pinned
+Go toolchain matching go.mod, system Git and the same Sol service account.
+On a disposable copy build with `make check && make sol-bundle`, then
+`sol app install build/sol/linux-amd64` for that architecture. Check app
+ID git, the repository list, expected branch tips, grants, a paired page,
+and a test push. Keep the previous reviewed bundle. Before any real update
+pause writes, withdraw public routes, take a fresh backup and test restore
+to an empty store. Do not replace a signed installation with an unsigned
+build. For rollback reinstall the previously trusted bundle, verify tips
+and permission boundaries and leave the gateway disconnected. Older builds
+may ignore new settings. Restore from backup only into an empty directory,
+with separate review of any writes or revocations since the snapshot.

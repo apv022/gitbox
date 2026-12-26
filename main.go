@@ -83,6 +83,8 @@ func (f *Forge) listen(ctx context.Context, addr string) error {
 		defer cancel()
 		srv.Shutdown(sctx)
 	}()
+	f.mainBound.Store(true)
+	defer f.mainBound.Store(false)
 	log.Printf("ritbox: web and HTTPS Git on %s (%s)", ln.Addr(), cmp(displayRemote(f.cfg.PublicURL, false), "no public URL set"))
 	if f.cfg.TLSCert != "" {
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
@@ -105,7 +107,7 @@ func main() {
 		switch os.Args[1] {
 		case hookArg:
 			os.Exit(preReceive(os.Getenv("RITBOX_POLICY"), os.Stdin, os.Stderr))
-		case "serve", "admin", "backup", "restore", "verify", "import-meta", "help", "-h", "--help":
+		case "discover", "connect", "serve", "admin", "backup", "restore", "verify", "import-meta", "help", "-h", "--help":
 			os.Exit(cli(os.Args[1], os.Args[2:]))
 		}
 	}
@@ -129,7 +131,14 @@ func runSol() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if f.cfg.HTTPAddr != "" {
+	identityCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	if self, err := api.WhoAmI(identityCtx); err == nil {
+		f.hostDevice = self.Device.Name
+	}
+	cancel()
+	if err := f.startPublicReadOnly(ctx, f.cfg.HTTPAddr); err != nil {
+		log.Printf("ritbox: public read-only listener disabled: %v", err)
+	} else if f.cfg.HTTPAddr != "" {
 		go func() {
 			if err := f.listen(ctx, f.cfg.HTTPAddr); err != nil {
 				log.Printf("ritbox: public listener stopped: %v", err)
@@ -143,9 +152,12 @@ func runSol() {
 
 const usage = `ritbox: a Git forge for a Sol node
 
-  ritbox serve   -data DIR [-http ADDR] [-url URL]   web and HTTPS Git without Sol
+  ritbox discover -peer DEVICE [-service gitbox-web]   print paired route (no secret)
+  ritbox connect -repo NAME (-peer DEVICE | -route ROUTE) [-clone DIR] [-branch NAME] [-remote origin] [-dry-run]
+                 read owner-issued Git runner grant JSON from stdin; configure Git only, never push
+  ritbox serve   -data DIR [-http ADDR] [-url URL] [-public-http LOOPBACK:PORT -public-url HTTPS_ORIGIN]
   ritbox admin   -data DIR <command> [-n] ...        owner commands, run on the host itself
-      config   [-http ADDR] [-url URL] [-site NAME] [-sol-remote URL] [-tls-cert F -tls-key F]
+      config   [-http ADDR] [-url URL] [-public-http LOOPBACK:PORT -public-url HTTPS_ORIGIN] [-site NAME] [-sol-remote URL] [-tls-cert F -tls-key F]
       token    [-user NAME] -name NAME [-write] [-days N] [-repos a,b]
       create   -name NAME [-public] [-description TEXT]
       invite   -name REPO -role reader|writer|admin [-user NAME] [-days N]
@@ -171,26 +183,42 @@ func cli(cmd string, args []string) int {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	data := fs.String("data", "", "data folder")
 	switch cmd {
+	case "discover", "connect":
+		if err := setupRemote(cmd, args); err != nil {
+			log.Print(err)
+			return 1
+		}
+		return 0
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return 0
 	case "serve":
 		addr := fs.String("http", "", "listen address (default: config, else 127.0.0.1:8080)")
-		pub := fs.String("url", "", "public URL override")
+		pub := fs.String("url", "", "main URL override")
+		readAddr := fs.String("public-http", "", "public read-only loopback address")
+		readURL := fs.String("public-url", "", "public read-only HTTPS origin")
 		if fs.Parse(args) != nil {
 			return 2
 		}
 		f := mustOpen(*data)
 		if *pub != "" {
-			if displayRemote(*pub, false) == "" {
-				log.Print("use an HTTP(S) URL without credentials, queries or fragments")
+			if !validatePublicOrigin(*pub) {
+				log.Print("use an HTTP(S) origin without credentials, path, query or fragment")
 				return 2
 			}
 			f.cfg.PublicURL = strings.TrimSuffix(*pub, "/")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		if err := f.listen(ctx, cmp(*addr, cmp(f.cfg.HTTPAddr, "127.0.0.1:8080"))); err != nil {
+		if *readAddr != "" || *readURL != "" {
+			f.cfg.PublicReadOnlyAddr, f.cfg.PublicReadOnlyURL = *readAddr, strings.TrimSuffix(*readURL, "/")
+		}
+		bind := cmp(*addr, cmp(f.cfg.HTTPAddr, "127.0.0.1:8080"))
+		if err := f.startPublicReadOnly(ctx, bind); err != nil {
+			log.Print(err)
+			return 1
+		}
+		if err := f.listen(ctx, bind); err != nil {
 			log.Print(err)
 			return 1
 		}
@@ -329,7 +357,7 @@ func (f *Forge) adminCommand(cmd string, args []string) (any, error) {
 		if err != nil || *dry {
 			return map[string]any{"dry_run": *dry, "repository": *name, "user": *user}, err
 		}
-		return map[string]string{"user": *user, "token": token}, nil
+		return map[string]string{"user": *user, "token": token, "repository": *name}, nil
 	case "ci-enroll":
 		if err := fs.Parse(args); err != nil {
 			return nil, err
@@ -355,6 +383,8 @@ func (f *Forge) adminCommand(cmd string, args []string) (any, error) {
 	case "config":
 		httpAddr := fs.String("http", f.cfg.HTTPAddr, "")
 		pub := fs.String("url", f.cfg.PublicURL, "")
+		readAddr := fs.String("public-http", f.cfg.PublicReadOnlyAddr, "public read-only loopback address")
+		readURL := fs.String("public-url", f.cfg.PublicReadOnlyURL, "public read-only HTTPS origin")
 		site := fs.String("site", f.cfg.SiteName, "")
 		solRemote := fs.String("sol-remote", f.cfg.SolRemote, "")
 		cert := fs.String("tls-cert", f.cfg.TLSCert, "")
@@ -364,10 +394,14 @@ func (f *Forge) adminCommand(cmd string, args []string) (any, error) {
 		}
 		c := f.cfg
 		c.HTTPAddr, c.PublicURL, c.SiteName, c.SolRemote, c.TLSCert, c.TLSKey = *httpAddr, strings.TrimSuffix(*pub, "/"), *site, *solRemote, *cert, *key
+		c.PublicReadOnlyAddr, c.PublicReadOnlyURL = *readAddr, strings.TrimSuffix(*readURL, "/")
+		if err := c.validateReadOnly(c.HTTPAddr); err != nil {
+			return nil, err
+		}
 		if (c.TLSCert == "") != (c.TLSKey == "") {
 			return nil, errors.New("give both -tls-cert and -tls-key, or neither")
 		}
-		if (c.PublicURL != "" && displayRemote(c.PublicURL, false) == "") || (c.SolRemote != "" && displayRemote(c.SolRemote, true) == "") {
+		if (c.PublicURL != "" && !validatePublicOrigin(c.PublicURL)) || (c.SolRemote != "" && displayRemote(c.SolRemote, true) == "") {
 			return nil, errors.New("use HTTP(S) for -url and sol:// for -sol-remote, without credentials, queries or fragments")
 		}
 		if *dry {

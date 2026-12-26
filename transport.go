@@ -142,7 +142,7 @@ func serveGit(ctx context.Context, conn net.Conn, dir, service string, cfg, env 
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
-	args := []string{"-c", "core.hooksPath=" + os.DevNull}
+	args := []string{"-c", "core.hooksPath=" + os.DevNull, "-c", "transfer.hideRefs=refs/pull/"}
 	args = append(append(args, cfg...), service)
 	if service == "upload-pack" {
 		args = append(args, "--strict")

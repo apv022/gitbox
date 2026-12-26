@@ -1,0 +1,35 @@
+{{define "find"}}{{template "head" .}}
+<h1>Find file</h1>
+{{if .Commit}}
+<form class="inline finder" role="search" aria-label="File paths" method="get" action="/{{.Repo.Name}}/find">
+<input type="hidden" name="ref" value="{{.Commit}}">
+<label for="file-query">Name or path</label>
+<input type="search" id="file-query" name="q" value="{{.Query}}" placeholder="src/index" maxlength="256">
+<button>Find</button>
+{{if .Query}}<a href="/{{.Repo.Name}}/find?ref={{.Commit}}">Clear</a>{{end}}
+</form>
+<p class="note">Searching <a class="mono" href="/{{.Repo.Name}}/tree?ref={{.Commit}}">{{short .Commit}}</a> · {{if .More}}First {{len .Paths}} matches. Narrow your search to see other files.{{else}}{{len .Paths}} {{if eq (len .Paths) 1}}file{{else}}files{{end}}{{end}}</p>
+{{if .Partial}}<p class="note">Large tree. Only part of the directory listing was searched.</p>{{end}}
+{{if .Paths}}
+<table class="files finder"><caption class="visually-hidden">Files at {{.Commit}}</caption><tbody>
+{{range .Paths}}<tr><td><a href="/{{$.Repo.Name}}/blob?ref={{$.Commit}}&amp;path={{.}}">{{template "icon" "file"}}<bdi>{{.}}</bdi></a></td><td><a href="/{{$.Repo.Name}}/commits?ref={{$.Commit}}&amp;path={{.}}" aria-label="History of {{.}}">History</a></td></tr>
+{{end}}</tbody></table>
+{{else}}<p>No matching files. Try part of a file name or folder path.</p>{{end}}
+{{else}}<p>No branch to search. <a href="/{{.Repo.Name}}/branches">Check branches</a></p>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "blame"}}{{template "head" .}}
+<h1>Blame · <bdi>{{.Path}}</bdi></h1>
+<p><a href="/{{.Repo.Name}}/blob?ref={{.Commit}}&amp;path={{.Path}}">View file</a> · <a href="/{{.Repo.Name}}/commits?ref={{.Commit}}&amp;path={{.Path}}">History</a> · <a class="mono" href="/{{.Repo.Name}}/commit/{{.Commit}}">{{short .Commit}}</a></p>
+{{if .Rows}}
+<p class="note">Lines {{.First}}–{{.Last}} of {{.Total}} · Last change by line</p>
+<table class="code blame"><caption class="visually-hidden">Changes to {{.Path}}</caption>
+{{range .Rows}}{{if .First}}<tbody><tr><th colspan="2" scope="rowgroup" class="attribution"><a href="/{{$.Repo.Name}}/commit/{{.Commit}}" class="mono">{{short .Commit}}</a> <bdi>{{.Author}}</bdi>{{if not .Date.IsZero}} <span class="note">{{date .Date}}</span>{{end}}</th></tr>
+{{end}}<tr id="L{{.Number}}"><th scope="row" class="ln">{{.Number}}</th><td><pre>{{.Text}}</pre></td></tr>
+{{end}}</tbody></table>
+{{if or .Prev .Next}}<nav aria-label="Blame pages" class="bar">
+{{if .Prev}}<a href="/{{.Repo.Name}}/blame?ref={{.Commit}}&amp;path={{.Path}}&amp;start={{.Prev}}">Previous lines</a>{{end}}
+{{if .Next}}<a href="/{{.Repo.Name}}/blame?ref={{.Commit}}&amp;path={{.Path}}&amp;start={{.Next}}">Next lines</a>{{end}}
+</nav>{{end}}
+{{else}}<p>This file is empty.</p>{{end}}
+{{template "foot" .}}{{end}}

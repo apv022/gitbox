@@ -5,6 +5,19 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
+## GitBox workspace and read-only origin
+
+- New workspace, per-device appearance, file search, blame and history controls.
+  GitBox uses UI Kit 1.2 roles with embedded CSS, native controls and no scripts.
+- [Worker setup](HOMELAB.md) covers private service discovery, grant piping
+  and ordinary Git. Two disposable peers and a rootless worker verified
+  push, clone, pull and rejection after revocation. No live credentials.
+- Local HTTPS proxy and Git clients exercised the [read-only listener](DEPLOY.md).
+  App ID, repository paths and storage format remain unchanged.
+- [ ] Review trusted signed publisher and artifact before distribution.
+- [ ] Retest the actual Sol gateway with a disposable hostname and isolated
+  data before considering any public route. No live exposure authorized.
+
 ## GitBox 0.4.0 source candidate · origin and optional GitHub publication
 
 - [HOMELAB.md](HOMELAB.md) covers the live data check, Solnet, runner grant,
@@ -199,3 +212,6 @@ renamed to `main`, change the branch in `pages.yml` and the `branch` param in
 - The repository toolbar keeps Clone and archive actions beside the branch.
   Verify the native menu and details fallback on older WebViews. Check Close,
   Escape, outside tap, the branch picker and expanded commit ID on a phone.
+- The interrupted push test waits for server cleanup under the existing
+  write barrier before checking quarantine, refs and retry. An early
+  check could race the server after client disconnect.

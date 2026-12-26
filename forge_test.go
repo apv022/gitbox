@@ -38,9 +38,10 @@ func newSite(t *testing.T, f *Forge) *site {
 	if f == nil {
 		f = testForge(t)
 	}
-	srv := httptest.NewServer(f.publicHandler())
+	srv := httptest.NewUnstartedServer(f.publicHandler())
+	f.cfg.PublicURL = "http://" + srv.Listener.Addr().String()
+	srv.Start()
 	t.Cleanup(srv.Close)
-	f.cfg.PublicURL = srv.URL
 	return &site{t: t, f: f, srv: srv, url: srv.URL}
 }
 

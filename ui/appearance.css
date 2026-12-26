@@ -1,0 +1,34 @@
+/* Loaded only on the appearance editor. Keep the native radios and keyboard behavior. */
+form.appearance { padding:clamp(.75rem,2.2vw,1.5rem); gap:1.25rem }
+.appearance fieldset { padding:0; margin:0; border:0; min-width:0 }
+.appearance legend { font-weight:600; padding:0; margin-bottom:.625rem }
+.appearance :is(.modes,.accents) {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:.5rem;
+}
+.appearance .modes { grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)) }
+.appearance :is(.modes,.accents) label {
+  cursor:pointer; display:flex; align-items:center; gap:.5rem; padding:.5rem .75rem;
+  border:1px solid var(--line); border-radius:.625rem; min-height:var(--target);
+}
+.appearance label:hover { background:var(--fill) }
+.appearance label:has(:checked) { background:var(--soft); border-color:var(--accent); color:var(--accent); font-weight:600 }
+.appearance input[type=radio] { margin:0; cursor:pointer }
+.appearance .swatch {
+  width:1rem; height:1rem; flex:none; border:1px solid currentColor; border-radius:50%;
+  background:var(--text);
+}
+.appearance .forest { background:#64aa61 }
+.appearance .teal { background:#369ca4 }
+.appearance .plum { background:#ad66bb }
+.appearance .rust { background:#cf683b }
+.appearance .picker, .appearance-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem }
+.appearance .picker { margin-top:1rem }
+.appearance .picker input { padding:.15rem .325rem; width:5rem; cursor:pointer }
+.appearance-actions { border-top:1px solid var(--line); padding-top:1rem }
+.appearance-actions button:last-child { margin-inline-start:auto; color:var(--muted); background:transparent }
+@media(max-width:47.999rem) {
+  .appearance :is(.modes,.accents) { grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr)) }
+  .appearance .modes { grid-template-columns:repeat(auto-fit,minmax(min(100%,5.75rem),1fr)) }
+  .appearance :is(.modes,.accents) label { gap:.375rem; padding:.5rem; font-size:.875rem }
+  .appearance-actions button { padding-inline:.625rem; font-size:.875rem }
+}

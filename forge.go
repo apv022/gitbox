@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -229,6 +230,9 @@ type Config struct {
 	// HTTPAddr, when set, is where the forge's own web and HTTPS Git listener binds, for a
 	// reverse proxy or a private network. Empty means the forge is only reachable through Sol.
 	HTTPAddr string `json:"http_addr,omitempty"`
+	// An optional, independent loopback listener for anonymous read-only hosting.
+	PublicReadOnlyAddr string `json:"public_read_only_addr,omitempty"`
+	PublicReadOnlyURL  string `json:"public_read_only_url,omitempty"`
 	// PublicURL is the address people use, for example https://git.example.com.
 	PublicURL string `json:"public_url,omitempty"`
 	SiteName  string `json:"site_name,omitempty"`
@@ -244,10 +248,12 @@ type Config struct {
 // Forge holds a data folder: repos/ (bare repositories, owned by system Git), forge/ (state,
 // config and activity), releases/ (asset files) and hooks/ (the policy hook).
 type Forge struct {
-	github      githubStore
-	root, repos string
-	cfg         Config
-	exe         string
+	mainBound, publicBound atomic.Bool
+	hostDevice             string // Runtime Sol identity, never persisted or exposed to visitors.
+	github                 githubStore
+	root, repos            string
+	cfg                    Config
+	exe                    string
 
 	mu sync.Mutex
 	st *state

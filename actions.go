@@ -101,7 +101,7 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		if c.DryRun {
 			return done(true, "grant Git runner access", in), nil
 		}
-		return map[string]string{"user": in.User, "token": token}, nil
+		return map[string]string{"user": in.User, "token": token, "repository": in.Name}, nil
 	})
 	reg("git.list", func(ctx context.Context, p principal, c sol.Call) (any, error) {
 		names := []string{}
@@ -223,7 +223,7 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		if err := args(c, &in); err != nil {
 			return nil, err
 		}
-		if _, _, err := f.need(p, in.Name, RoleRead); err != nil {
+		if _, _, err := f.need(p, in.Name, RoleAdmin); err != nil {
 			return nil, err
 		}
 		members, invites := f.members(in.Name)
@@ -399,7 +399,7 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 			o := in.State != "closed"
 			open = &o
 		}
-		return f.issues(in.Name, in.Pulls, open, ""), nil
+		return f.visibleIssues(p, in.Name, in.Pulls, open, ""), nil
 	})
 	reg("git.issue.create", func(ctx context.Context, p principal, c sol.Call) (any, error) {
 		var in struct{ Name, Title, Body string }
@@ -418,6 +418,9 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		if err := args(c, &in); err != nil {
 			return nil, err
 		}
+		if _, ok := f.visibleIssue(p, in.Name, in.Number); !ok {
+			return nil, errNotFound
+		}
 		return done(c.DryRun, "comment", in.Number), f.comment(p, in.Name, in.Number, in.Body, c.DryRun)
 	})
 	reg("git.issue.state", func(ctx context.Context, p principal, c sol.Call) (any, error) {
@@ -428,6 +431,9 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		}
 		if err := args(c, &in); err != nil {
 			return nil, err
+		}
+		if _, ok := f.visibleIssue(p, in.Name, in.Number); !ok {
+			return nil, errNotFound
 		}
 		return done(c.DryRun, map[bool]string{true: "reopen", false: "close"}[in.Open], in.Number), f.setIssueOpen(p, in.Name, in.Number, in.Open, c.DryRun)
 	})
@@ -456,6 +462,9 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		if err := args(c, &in); err != nil {
 			return nil, err
 		}
+		if _, ok := f.visibleIssue(p, in.Name, in.Number); !ok {
+			return nil, errNotFound
+		}
 		return done(c.DryRun, in.Verdict, in.Number), f.review(ctx, p, in.Name, in.Number, in.Verdict, in.Body, c.DryRun)
 	})
 	reg("git.pull.line-comment", func(ctx context.Context, p principal, c sol.Call) (any, error) {
@@ -466,6 +475,9 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		}
 		if err := args(c, &in); err != nil {
 			return nil, err
+		}
+		if _, ok := f.visibleIssue(p, in.Name, in.Number); !ok {
+			return nil, errNotFound
 		}
 		return done(c.DryRun, "line comment", in.Number), f.lineComment(ctx, p, in.Name, in.Number, in.LineComment, c.DryRun)
 	})
@@ -479,6 +491,9 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		if err := args(c, &in); err != nil {
 			return nil, err
 		}
+		if _, ok := f.visibleIssue(p, in.Name, in.Number); !ok {
+			return nil, errNotFound
+		}
 		return done(c.DryRun, "line reply", in.Number), f.replyLineComment(p, in.Name, in.Number, in.Thread, in.Body, c.DryRun)
 	})
 	reg("git.pull.merge", func(ctx context.Context, p principal, c sol.Call) (any, error) {
@@ -489,6 +504,9 @@ func (f *Forge) registerActions(a *sol.Actions, m *sol.Manifest) {
 		}
 		if err := args(c, &in); err != nil {
 			return nil, err
+		}
+		if _, ok := f.visibleIssue(p, in.Name, in.Number); !ok {
+			return nil, errNotFound
 		}
 		sha, err := f.merge(ctx, p, in.Name, in.Number, in.Method, c.DryRun)
 		return map[string]any{"dry_run": c.DryRun, "commit": sha}, err

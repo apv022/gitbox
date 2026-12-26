@@ -143,7 +143,7 @@ func challenge(w http.ResponseWriter, realm string) {
 func runService(ctx context.Context, w io.Writer, in io.Reader, dir, service string, cfg, env []string, advertise bool) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
-	args := append([]string{"-c", "core.hooksPath=" + os.DevNull}, cfg...)
+	args := append([]string{"-c", "core.hooksPath=" + os.DevNull, "-c", "transfer.hideRefs=refs/pull/"}, cfg...)
 	args = append(args, service, "--stateless-rpc")
 	if advertise {
 		args = append(args, "--advertise-refs")

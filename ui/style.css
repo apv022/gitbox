@@ -1,24 +1,24 @@
-/* UI Kit v1 roles, with explicit fallbacks for embedded WebViews. */
+/* UI Kit 1.2 roles, with explicit fallbacks for embedded WebViews. */
 :root {
   color-scheme: dark;
-  --canvas:#0c0c10; --surface:#17171d; --fill:#23232c; --line:#2a2a33;
-  --text:#f5f5f7; --muted:#acacb6; --boundary:#81818e;
-  --accent:#a99aff; --on-accent:#0c0820; --soft:#2a2547;
+  --canvas:#101010; --surface:#191919; --fill:#242424; --line:#323232;
+  --text:#f3f3f1; --muted:#afafab; --boundary:#80807d;
+  --accent:#eeeeeb; --on-accent:#151514; --soft:#30302f;
   --danger:#ff9da7; --del:#3c1f25; --add:#15342a; --success:#7cd9aa;
   --target:2.5rem; --pad:clamp(1rem,3vw,3rem);
 }
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --canvas:#f5f5f7; --surface:#fff; --fill:#efeff4; --line:#e1e1e8;
-    --text:#1d1d1f; --muted:#585865; --boundary:#82828f;
-    --accent:#5440d0; --on-accent:#fff; --soft:#ece9fd;
+    --canvas:#f7f7f5; --surface:#ffffff; --fill:#f0f0ee; --line:#e1e1de;
+    --text:#20201f; --muted:#60605c; --boundary:#81817d;
+    --accent:#272725; --on-accent:#fff; --soft:#e9e9e6;
     --danger:#b02331; --del:#fcebed; --add:#e1f3e8; --success:#156239;
   }
 }
 * { box-sizing:border-box }
 body {
-  margin:0 auto; max-width:108rem; display:grid; grid-template-columns:min(16rem,31vw) minmax(0,1fr);
+  margin:0 auto; max-width:96rem; display:grid; grid-template-columns:min(16rem,31vw) minmax(0,1fr);
   background:var(--canvas); color:var(--text); font: 1rem/1.5 system-ui,sans-serif;
   overflow-wrap:anywhere;
 }
@@ -34,7 +34,7 @@ svg { flex:none; vertical-align:middle }
 }
 .rail {
   margin:1rem 0 1rem 1rem; padding:.75rem; position:sticky; top:1rem;
-  height:calc(100vh - 2rem); height:calc(100dvh - 2rem); overflow:auto;
+  align-self:start; max-height:calc(100vh - 2rem); max-height:calc(100dvh - 2rem); overflow:auto;
   border-radius:1.25rem; box-shadow:0 6px 24px #0000000d; font-size:.9rem;
 }
 .rail a, button.link, .rail nav strong, .rail nav span, .branch, .files a, .primary {
@@ -61,14 +61,14 @@ h1 { font-size:clamp(1.5rem,2.5vw,1.875rem); margin:0 0 1rem }
 h2 { font-size:1.375rem; margin:1.5rem 0 .75rem }
 .badge { display:inline-block; font-size:.78rem; font-weight:500; letter-spacing:normal; padding:.08rem .5rem; background:var(--fill); border:1px solid var(--line); border-radius:2rem; vertical-align:middle; color:var(--muted) }
 .panel,.latest,form.stack { padding:1rem }
-.projects,.commits { list-style:none; padding:0 }
-.projects li,.commits li { position:relative; padding:1rem; border-radius:inherit }
+.projects,.commits { list-style:none; padding:0; overflow:clip }
+.projects li,.commits li { position:relative; padding:.875rem 1rem }
 .projects li+li,.commits li+li { border-top:1px solid var(--line); border-top-left-radius:0; border-top-right-radius:0 }
 .projects a { color:inherit; font-size:1.05rem; text-decoration:none; margin-right:.5rem }
 .projects a::after { content:""; position:absolute; inset:0 }
 .branch svg,.files a[href*="/tree"] svg { color:var(--accent) }
 .projects p { margin:.25rem 0 0 2.75rem }
-.commits .note,.latest .note { display:block; margin-top:.25rem }
+.commits .note { display:block; margin-top:.25rem }
 .branch { background:var(--surface); border:1px solid var(--line); color:var(--text); font-weight:600 }
 .latest { border-radius:.875rem .875rem 0 0; border-bottom:0 }
 .latest+table { margin-top:0; border-top-left-radius:0; border-top-right-radius:0 }
@@ -124,7 +124,7 @@ summary::marker { color:var(--accent) }
 }
 @media (max-width:47.999rem) {
   body { display:block }
-  .rail { position:relative; top:0; margin:.75rem var(--pad); height:auto; padding:.35rem; border-radius:1rem }
+  .rail { position:relative; max-height:none; top:0; margin:.75rem var(--pad); height:auto; padding:.35rem; border-radius:1rem }
   .brand { max-width:calc(100% - 6.5rem) }
   .desktop { display:none }
   .fallback { display:block; margin:0 }
@@ -178,7 +178,7 @@ input::placeholder { color:var(--muted); opacity:1 }
   .tokens td[data-label] { display:grid; grid-template-columns:4.5rem minmax(0,1fr); align-items:center }
   .tokens td::before { content:attr(data-label); color:var(--muted) }
   .tokens span.mono { grid-column:2 }
-  .bar span a { display:inline-block; padding:.75rem .25rem }
+
   .commits a { display:inline-block; padding:.65rem 0 }
 }
 
@@ -209,7 +209,7 @@ form.stack p { margin:.25rem 0 }
 .push-record p code { user-select:all }
 .disconnect summary { color:var(--muted); font-size:.875rem }
 @media (max-width:47.999rem) {
-  .github button { justify-self:stretch }
+  .github button { justify-self:start }
   .push-record time { display:block; margin-inline-start:1rem }
   .settings-links { gap:.25rem }
   .settings-links a { padding-inline:.375rem }
@@ -249,8 +249,8 @@ form.stack p { margin:.25rem 0 }
   display:inline-grid; place-items:center; width:2rem; height:2rem; margin-right:.75rem;
   background:var(--soft); color:var(--accent); border-radius:.6rem; font-weight:650; text-transform:uppercase;
 }
-.projects li:nth-child(3n+2) .initial { background:var(--add); color:var(--success) }
-.projects li:nth-child(3n) .initial { background:var(--fill); color:var(--text) }
+
+
 .storage svg { margin-right:.25rem }
 .github { padding:1rem; margin:1rem 0; background:var(--surface); border:1px solid var(--line); border-radius:.875rem }
 .github .connection { margin-top:0 }
@@ -261,3 +261,55 @@ form.stack p { margin:.25rem 0 }
 @media (max-width:47.999rem) {
   .rail:has(#drawer:popover-open) + main { interactivity:inert }
 }
+
+/* Compact controls and grouped lists. Keep prose links underlined. */
+button,.primary,.quiet,.filter a { font-size:.875rem; font-weight:600; width:fit-content; justify-self:start }
+button:not(.link),.primary { padding-inline:.875rem }
+.primary { gap:.4rem }
+.quiet,.filter a { display:inline-flex; align-items:center; min-height:var(--target); gap:.5rem; padding:0 .75rem; text-decoration:none; border-radius:.55rem }
+.quiet,.filter { background:var(--surface); border:1px solid var(--line); color:var(--text) }
+.quiet:hover,.filter a:hover { background:var(--fill) }
+.filter { display:flex; flex-wrap:wrap; padding:.2rem; border-radius:.75rem }
+.filter a { color:var(--muted) }
+.filter a[aria-current] { background:var(--soft); color:var(--accent) }
+.repo-title { margin-bottom:.125rem }
+.repo-title + .note { margin:.25rem 0 .75rem }
+.crumb svg { margin-right:.4rem }
+.badge svg { width: .875rem; height:.875rem; vertical-align:-.15rem }
+.access,.latest,.latest a { display:flex; align-items:center; gap:.625rem }
+.latest { flex-wrap:wrap; justify-content:space-between; padding:.875rem 1rem; background:var(--fill) }
+.latest a { min-height:1.75rem; text-decoration:none; color:var(--text); flex-wrap:wrap }
+.latest a:hover strong { text-decoration:underline }
+.latest code,.access svg,.latest svg { color:var(--muted) }
+.document,.records { background:var(--surface); border:1px solid var(--line); border-radius:.875rem; margin-block:1.25rem }
+.document > h2 { margin:0; font-size:.9375rem; padding:1rem 1.25rem; border-bottom:1px solid var(--line) }
+.document .readme { margin:0; padding:1.25rem; line-height:1.65 }
+.readme > :first-child { margin-top:0 }
+.readme > :last-child { margin-bottom:0 }
+.records { list-style:none; padding:0 }
+.records li { padding:1rem }
+.records li+li { border-top:1px solid var(--line) }
+.records li > a:first-child, .refs td a:first-child { text-decoration:none; font-weight:600; color:var(--text) }
+.records li > a:first-child:hover, .refs td a:first-child:hover { text-decoration:underline }
+.records .note { display:block; margin-top:.25rem }
+.commits .mono,.latest code { border-radius:.35rem; background:var(--canvas); padding:.15rem .375rem; text-decoration:none }
+.commits a:hover { text-decoration:underline }
+.settings-links { border-bottom:1px solid var(--line); margin-bottom:1rem }
+.settings-links a { font-size:.875rem; font-weight:600; text-decoration:none; padding-inline:.625rem }
+.settings-links a:hover { background:var(--fill) }
+#runner { max-width:44rem; margin-block:.75rem }
+#runner svg { margin:0 .35rem 0 .2rem }
+#runner:target, h2:target { outline:2px solid var(--accent); outline-offset:4px }
+@media (max-width:47.999rem) {
+  .latest { gap:.25rem; padding:.75rem }
+  .latest a { gap:.4rem }
+  .projects li { padding:.875rem; gap:.25rem }
+  .projects .access { margin-left:2.75rem }
+  .document .readme { padding:1rem }
+  .bar:first-child { gap:.35rem; padding-bottom:.5rem }
+  .rail { margin-block:.5rem }
+}
+table.finder, table.finder tbody { display:block; max-width:100% }
+table.finder tr { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between }
+table.finder td, table.finder td:last-child { width:auto; min-width:0; max-width:100%; padding:0; border:0 }
+table.finder tr+tr { border-top:1px solid var(--line) }

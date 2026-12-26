@@ -525,6 +525,10 @@ func TestInterruptedPushKeepsRefs(t *testing.T) {
 	if out, err := w.git(laptop, clone, "push", "-q", "origin", "main"); err == nil {
 		t.Fatalf("interrupted push succeeded: %s", out)
 	}
+	// A client sees the disconnect before the server finishes consuming EOF.
+	// Wait for receive-pack and its quarantine cleanup before inspecting disk.
+	w.f.writes.Lock()
+	w.f.writes.Unlock()
 	if got := w.must(nil, bare, "rev-parse", "main"); got != first {
 		t.Fatalf("interrupted push moved main to %s", got)
 	}
