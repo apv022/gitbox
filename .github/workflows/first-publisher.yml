@@ -1,0 +1,151 @@
+name: First GitBox Sol release
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Reviewed full feature/repositories HEAD including signing workflow
+        required: true
+        type: string
+      publisher:
+        description: Independently confirmed GitBox channel fingerprint
+        required: true
+        type: string
+      confirmation:
+        description: Confirm publisher ledger and compatibility using UPDATES.md
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+concurrency:
+  group: gitbox-first-publisher
+  cancel-in-progress: false
+env:
+  PIN: ${{ vars.GITBOX_PUBLISHER }}
+  REVIEWED_PIN: ${{ inputs.publisher }}
+  REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+  ACK: ${{ inputs.confirmation }}
+  BUNDLE: gitbox-linux-amd64.sol-app.tar
+
+jobs:
+  preflight:
+    if: >-
+      github.repository == 'apv022/gitbox' && github.ref == 'refs/heads/feature/repositories' &&
+      github.actor == 'apv022' && github.triggering_actor == 'apv022' && github.run_attempt == 1 &&
+      inputs.reviewed_sha == github.sha && inputs.publisher == vars.GITBOX_PUBLISHER
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - &go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with: { go-version-file: go.mod, cache: false }
+      - &fetch
+        name: Verify exact reviewed CI, source, owner, tags and attested bytes
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: bash tools/first-inputs.sh fetch
+      - name: Check current source and reproduce the approved tar
+        run: |
+          set -euo pipefail
+          make check
+          make release-linux
+          cmp "build/$BUNDLE" "$BUNDLE"
+      - &sdk
+        name: Build pinned Sol and verifier without credentials
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/apv022/sol "$RUNNER_TEMP/sdk"
+          git -C "$RUNNER_TEMP/sdk" checkout -q b43c3b95e4664198ef3bd154842953b7fa28aba3
+          go -C "$RUNNER_TEMP/sdk" build -mod=readonly -trimpath -ldflags '-X github.com/apv022/sol/internal/daemon.Version=0.3.39' -o "$PWD/sol" ./cmd/sol
+          echo '74a2324aba8f6f40fe2d83ee48cd0aa530446fa2b6efb7318ccd43a1eee702dc  tools/check-offer.go.txt' | sha256sum -c -
+          bash tools/build-check.sh "$RUNNER_TEMP/sdk"
+          cp build/check-offer .
+      - &identity
+        name: Build the key identity check against the pinned SDK
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          git -C "$RUNNER_TEMP/sdk" archive HEAD | tar xf - -C "$work"
+          cd "$work"
+          mkdir cmd/publisher-id
+          cp "$GITHUB_WORKSPACE/tools/publisher-id.go.txt" cmd/publisher-id/main.go
+          go build -buildvcs=false -mod=readonly -trimpath -o "$GITHUB_WORKSPACE/publisher-id" ./cmd/publisher-id
+      - &previous
+        name: Fetch the original direct installation for the disposable host
+        run: curl -qfsSL --proto '=https' --retry 3 "https://github.com/apv022/gitbox/releases/download/v0.3.0/$BUNDLE" -o old.tar
+      - name: Rehearse the exact signing and adoption path without secrets
+        run: |
+          set -euo pipefail
+          bash tools/test-first.sh
+          bash tools/test-first-key.sh
+
+  sign:
+    needs: preflight
+    if: github.actor == 'apv022' && github.triggering_actor == 'apv022' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: sol-publisher
+    outputs:
+      record: ${{ steps.sign.outputs.record }}
+    steps:
+      - *checkout
+      - *go
+      - *sdk
+      - *identity
+      - *fetch
+      - name: Sign only the reviewed transition and return the public record
+        id: sign
+        env:
+          SOL_CHANNEL_KEY_B64: ${{ secrets.SOL_CHANNEL_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          bash tools/sign-first.sh
+          printf 'record=%s\n' "$(base64 -w0 sol-channel.bin)" >> "$GITHUB_OUTPUT"
+
+  adoption:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      tested: ${{ steps.test.outputs.tested }}
+    steps:
+      - *checkout
+      - *go
+      - *fetch
+      - *sdk
+      - *previous
+      - name: Verify and exercise the actual signed record, adoption and rollback
+        id: test
+        env:
+          RECORD: ${{ needs.sign.outputs.record }}
+        run: |
+          set -euo pipefail
+          printf %s "${RECORD:?}" | base64 -d > sol-channel.bin
+          sha=$(sha256sum "$BUNDLE" "$BUNDLE.sigstore.json" sol-channel.bin | sha256sum | cut -d' ' -f1)
+          bash tools/rehearse.sh "$RUNNER_TEMP/sdk" old.tar "$BUNDLE" ./sol sol-channel.bin "$PIN"
+          echo "tested=$sha" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [sign, adoption]
+    if: github.actor == 'apv022' && github.triggering_actor == 'apv022' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      attestations: read
+    steps:
+      - *checkout
+      - *fetch
+      - name: Publish only after verifying every draft asset against the tested set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORD: ${{ needs.sign.outputs.record }}
+          TESTED: ${{ needs.adoption.outputs.tested }}
+        run: |
+          set -euo pipefail
+          printf %s "${RECORD:?}" | base64 -d > sol-channel.bin
+          bash tools/promote-first.sh

@@ -28,7 +28,7 @@ github-channel manifest on Sol 0.3.39.
   for prior versions and sequences, and compare the digest and portable
   attestation with the above run before signing. Never substitute the
   Sol executable's publisher, an arbitrary test identity or a key from
-  an untrusted download. No signing key belongs in this repository or CI.
+  an untrusted download. Keep key material outside source and all ordinary CI jobs.
 * Use the established protected Sol signing and hosting process. For
   this first adoption the exact signed first notes line must be
   `Sol-No-Data-Change-From: 0.3.0`. Confirm this compatibility claim
@@ -105,6 +105,38 @@ private pushes and paired UI. Verify a denied private read through an
 isolated proxy before restoring any route. If checks fail, keep writes
 paused and use Sol's supported rollback for the prior trusted release.
 Verify revoked credentials remain unusable. Rehearse rollback in isolation.
+
+## One-time protected GitHub signing
+
+The owner can use [First GitBox Sol release](.github/workflows/first-publisher.yml)
+instead of signing offline. This workflow publishes v0.4.0 on GitHub. It
+does not import a channel, update a host, publish a web service or build
+an Android app. Keep only one signing path active.
+
+1. Independently verify GitBox's original Sol publisher, its backup and
+   empty channel ledger. Check for unpublished records and drafts too.
+   Stop if the signing identity is uncertain, a record was previously
+   issued, or 0.3.0 data compatibility has not been reviewed.
+2. Restrict the protected GitHub environment `sol-publisher` to reviewed
+   `feature/repositories` deployments with required approval. Store the
+   base64 Sol channel key only as environment secret `SOL_CHANNEL_KEY_B64`.
+   Set the public repository variable `GITBOX_PUBLISHER` to its independently
+   verified fingerprint. Never enter a key in a workflow input or log.
+3. Only apv022 can dispatch. Enter the full reviewed workflow branch HEAD
+   as `reviewed_sha`, that fingerprint as `publisher` and this exact
+   `confirmation` text after checking the transition:
+   `git 0.3.0 to 0.4.0 no data change empty ledger`.
+   Verify the preflight, reviewed diff and unchanged HEAD before approving.
+4. The workflow requires green build 51912105299, portable provenance and
+   identical local reproduction. A separate read-only job rehearses the
+   actual signed record with Sol 0.3.39. Publication targets the attested
+   source ea56ac7, after comparing all three draft asset digests against
+   the tested set. Verify the tag, record and archive independently before
+   the separate channel import described above.
+
+If a run fails after approval, stop. Inspect the signing ledger, run and
+any draft before further action. Do not sign again to work around a missing
+record, expired build artifact or failed promotion. Reruns are blocked.
 
 ## SDK and CI handoff
 

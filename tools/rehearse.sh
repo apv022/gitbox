@@ -14,31 +14,42 @@ test "$(sha "$SOL_GITBOX_ADOPT")" = 4651a744ed5671a57632466bbf45899a02a4ab6c7517
 bash tools/build-check.sh "$sol"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-pin() { "$SOL_ADOPT_CLI" channel new "$1" --dir "$d" | awk '/^Channel /{print $3}'; }
-id=$(pin review)
-other=$(pin other)
-sign() {
- "$SOL_ADOPT_CLI" channel publish --dir "$d" --key review --app git --version "$1" --notes "Sol-No-Data-Change-From: $2" --artifact "linux-amd64=$3" --out "$4"
-}
-reject() { if build/check-offer "$@"; then echo 'invalid offer accepted' >&2; exit 1; fi; }
-export REVIEW_RECORD="$d/record"
-sign 0.4.0 0.3.0 "$SOL_GITBOX_ADOPT" "$REVIEW_RECORD"
-build/check-offer "$id" "$REVIEW_RECORD" "$SOL_GITBOX_ADOPT" first
-reject "$other" "$REVIEW_RECORD" "$SOL_GITBOX_ADOPT" first
-reject "$id" "$REVIEW_RECORD" "$SOL_GITBOX_TAR" first
-head -c -1 "$REVIEW_RECORD" >"$d/truncated"
-reject "$id" "$d/truncated" "$SOL_GITBOX_ADOPT" first
-# Exercise the ledger transition with a synthetic next package, never install it.
-mkdir "$d/pkg"
-tar xf "$SOL_GITBOX_ADOPT" -C "$d/pkg"
-sed -i 's/"0.4.0"/"0.4.1"/' "$d/pkg/app.json"
-tar cf "$d/next.tar" -C "$d/pkg" app.json ritbox icon.svg
-sleep 1
-sign 0.4.1 0.4.0 "$d/next.tar" "$d/next"
-args=("$id" "$d/next" "$d/next.tar" next 0.4.1 "$(sha "$d/next.tar")")
-build/check-offer "${args[@]}" "$REVIEW_RECORD" "$(sha "$REVIEW_RECORD")"
-reject "${args[@]}" "$REVIEW_RECORD" "$(sha "$d/next")"
-reject "${args[@]}" "$d/next" "$(sha "$d/next")"
+case $# in
+6)
+  # Never generate or substitute a fixture for the signed release under review.
+  export REVIEW_RECORD
+  REVIEW_RECORD=$(realpath "$5")
+  build/check-offer "$6" "$REVIEW_RECORD" "$SOL_GITBOX_ADOPT" first
+  ;;
+4)
+  pin() { "$SOL_ADOPT_CLI" channel new "$1" --dir "$d" | awk '/^Channel /{print $3}'; }
+  id=$(pin review)
+  other=$(pin other)
+  sign() {
+   "$SOL_ADOPT_CLI" channel publish --dir "$d" --key review --app git --version "$1" --notes "Sol-No-Data-Change-From: $2" --artifact "linux-amd64=$3" --out "$4"
+  }
+  reject() { if build/check-offer "$@"; then echo 'invalid offer accepted' >&2; exit 1; fi; }
+  export REVIEW_RECORD="$d/record"
+  sign 0.4.0 0.3.0 "$SOL_GITBOX_ADOPT" "$REVIEW_RECORD"
+  build/check-offer "$id" "$REVIEW_RECORD" "$SOL_GITBOX_ADOPT" first
+  reject "$other" "$REVIEW_RECORD" "$SOL_GITBOX_ADOPT" first
+  reject "$id" "$REVIEW_RECORD" "$SOL_GITBOX_TAR" first
+  head -c -1 "$REVIEW_RECORD" >"$d/truncated"
+  reject "$id" "$d/truncated" "$SOL_GITBOX_ADOPT" first
+  # Exercise the ledger transition with a synthetic next package, never install it.
+  mkdir "$d/pkg"
+  tar xf "$SOL_GITBOX_ADOPT" -C "$d/pkg"
+  sed -i 's/"0.4.0"/"0.4.1"/' "$d/pkg/app.json"
+  tar cf "$d/next.tar" -C "$d/pkg" app.json ritbox icon.svg
+  sleep 1
+  sign 0.4.1 0.4.0 "$d/next.tar" "$d/next"
+  args=("$id" "$d/next" "$d/next.tar" next 0.4.1 "$(sha "$d/next.tar")")
+  build/check-offer "${args[@]}" "$REVIEW_RECORD" "$(sha "$REVIEW_RECORD")"
+  reject "${args[@]}" "$REVIEW_RECORD" "$(sha "$d/next")"
+  reject "${args[@]}" "$d/next" "$(sha "$d/next")"
+  ;;
+*) echo 'pass either four test inputs or also RECORD and PIN' >&2; exit 1;;
+esac
 # Replace only the fixture signer. Keep upstream adoption and rollback assertions.
 cd "$sol"
 python3 - "$d" <<'PY'
@@ -63,4 +74,5 @@ s=s.replace('"time"', '').replace('_, err = act(home, "sol.apps.rollback"', '''f
 (d/"test.go").write_text(s)
 (d/"overlay.json").write_text(json.dumps({"Replace":{str(src):str(d/"test.go")}}))
 PY
-go test -race -overlay="$d/overlay.json" -count=1 ./internal/e2e -run '^TestDirectAdoption$' -v
+go test -race -overlay="$d/overlay.json" -count=1 ./internal/e2e -run '^TestDirectAdoption$' -v | tee "$d/log"
+grep -q '^--- PASS: TestDirectAdoption ' "$d/log"

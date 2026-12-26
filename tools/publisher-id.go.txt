@@ -1,0 +1,18 @@
+// Build only in the pinned Sol SDK. Fail closed before signing with a different key.
+package main
+
+import (
+	"os"
+
+	"github.com/apv022/sol/internal/channels"
+)
+
+func main() {
+	if len(os.Args) != 3 {
+		os.Exit(1)
+	}
+	key, err := channels.LoadKey(os.Args[1])
+	if err != nil || key.ID() != os.Args[2] {
+		os.Exit(1)
+	}
+}

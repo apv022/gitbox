@@ -11,7 +11,9 @@ and anything Sol (Codex) must pin or provide.
 
 - [0.4.0 handoff](UPDATES.md) targets the exact ea56ac7 build, preserving
   git, ritbox, paired UI and the standard Sol-hosted channel declaration.
-  CI stages only the verified artifact and provenance. Keep signing isolated.
+  Push CI remains unsigned. First GitBox Sol release requires explicit
+  owner dispatch, protected signing and a disposable adoption and rollback
+  of the exact public record before publication. See UPDATES.md.
 - Sol 0.3.39 b43c3b9 passed TestDirectAdoption on the original 0.3.0 and
   exact 0.4.0 tar with a disposable local publisher. A separate overlay
   checked both bulk commands after adoption, preserved the private commit
