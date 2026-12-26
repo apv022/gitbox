@@ -6,6 +6,8 @@ Report on finishing: final SHA, checks run with counts, remaining risks, manual 
 and anything Sol (Codex) must pin or provide.
 
 ## Managed updates
+- Rehearse the reviewed direct migration with tools/rehearse.sh. Verify
+  the owner-signed record with build/check-offer before distribution.
 
 - [0.4.0 handoff](UPDATES.md) targets the exact ea56ac7 build, preserving
   git, ritbox, paired UI and the standard Sol-hosted channel declaration.

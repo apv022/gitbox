@@ -1,0 +1,61 @@
+// Build in the reviewed Sol tree. Never reads a signing key.
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+
+	"github.com/apv022/sol/internal/identity"
+	"github.com/apv022/sol/sdk/go/cliupdate"
+)
+
+func require(ok bool, message string) {
+	if !ok {
+		fmt.Fprintln(os.Stderr, message)
+		os.Exit(1)
+	}
+}
+func read(name string) []byte {
+	b, err := os.ReadFile(name)
+	require(err == nil, "cannot read input")
+	return b
+}
+func hash(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+func main() {
+	args := os.Args[1:]
+	require(len(args) == 4 || len(args) == 8, "usage: check-offer PIN RECORD TAR first | PIN RECORD TAR next VERSION REVIEWED_SHA256 PREVIOUS PREVIOUS_SHA256")
+	pin, err := identity.ParseID(args[0])
+	require(err == nil, "invalid publisher")
+	parse := func(raw []byte) identity.Release {
+		r, e := identity.ParseRelease(raw)
+		require(e == nil && r.VerifyFrom(pin) == nil && r.App == "git" && r.Seq > 0, "untrusted GitBox release")
+		return r
+	}
+	raw := read(args[1])
+	r := parse(raw)
+	digest := "4651a744ed5671a57632466bbf45899a02a4ab6c75170abfb0d8c5be9b217379"
+	from, version := "0.3.0", "0.4.0"
+	if len(args) == 4 {
+		require(args[3] == "first", "expected first")
+	} else {
+		require(args[3] == "next", "expected next")
+		prior := read(args[6])
+		require(hash(prior) == args[7], "ledger digest mismatch")
+		previous := parse(prior)
+		from, version, digest = previous.Version, args[4], args[5]
+		cmp, e := cliupdate.Compare(version, from)
+		require(e == nil && cmp > 0 && r.Seq > previous.Seq, "release does not advance ledger")
+		cmp, e = cliupdate.Compare(from, "0.4.0")
+		require(e == nil && cmp >= 0, "invalid predecessor")
+	}
+	require(r.Version == version && r.Notes == "Sol-No-Data-Change-From: "+from && len(r.Artifacts) == 1, "wrong version, compatibility or inventory")
+	a := r.Artifacts[0]
+	blob := read(args[2])
+	require(a.Platform == "linux-amd64" && a.Kind == identity.KindSolApp && len(a.Mirrors) == 0 && a.Size == uint64(len(blob)) && hash(blob) == digest && hex.EncodeToString(a.SHA256) == digest, "wrong artifact")
+	fmt.Printf("verified git %s seq %d record %s\n", r.Version, r.Seq, hash(raw))
+}

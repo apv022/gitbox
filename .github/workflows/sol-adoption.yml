@@ -1,0 +1,33 @@
+name: Rehearse GitBox adoption
+on:
+  push:
+    branches: [feature/repositories]
+    paths: [tools/**, .github/workflows/sol-adoption.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'apv022/gitbox' && github.ref == 'refs/heads/feature/repositories'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with: { go-version-file: go.mod, cache: false }
+      - name: Rebuild the exact reviewed candidate and Sol
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/apv022/gitbox "$RUNNER_TEMP/next"
+          git -C "$RUNNER_TEMP/next" checkout -q ea56ac7e1a0ded5e283a28875e4cf3cd4ce94b49
+          make -C "$RUNNER_TEMP/next" release-linux
+          git clone -q https://github.com/apv022/sol "$RUNNER_TEMP/sdk"
+          git -C "$RUNNER_TEMP/sdk" checkout -q b43c3b95e4664198ef3bd154842953b7fa28aba3
+          go -C "$RUNNER_TEMP/sdk" build -trimpath -ldflags '-X github.com/apv022/sol/internal/daemon.Version=0.3.39' -o "$RUNNER_TEMP/sol" ./cmd/sol
+      - name: Test public digests, disposable signing, adoption and rollback
+        run: |
+          set -euo pipefail
+          name=gitbox-linux-amd64.sol-app.tar
+          curl -qfsSL --proto '=https' --retry 3 "https://github.com/apv022/gitbox/releases/download/v0.3.0/$name" -o "$RUNNER_TEMP/old.tar"
+          bash tools/rehearse.sh "$RUNNER_TEMP/sdk" "$RUNNER_TEMP/old.tar" "$RUNNER_TEMP/next/build/$name" "$RUNNER_TEMP/sol"

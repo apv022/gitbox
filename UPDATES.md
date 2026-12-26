@@ -125,3 +125,31 @@ official Sol release signer. Confirm the channel record and artifact are
 available through the trusted distribution path before testing discovery,
 upgrade and rollback on a disposable bound installation. GitHub provenance
 alone cannot authorize a Sol update.
+
+## Verify the signed record before distribution
+
+On an independent review machine build the verifier from this repository
+and a checkout containing Sol b43c3b9. It takes public inputs only.
+Run the first command form only after confirming an empty ledger.
+Keep the accepted record digest with the release ledger. Later pass the
+independently reviewed version, package digest, last accepted record
+and its pinned digest. Require an explicit compatibility review for
+each transition. This tool deliberately rejects schema changes and
+additional targets. It checks the signed record against the approved bytes.
+Continue to verify source provenance and the manifest as above.
+
+```sh
+bash tools/build-check.sh /path/to/sol
+build/check-offer "$FINGERPRINT" sol-channel.bin gitbox-linux-amd64.sol-app.tar first
+# Subsequent compatible releases only
+build/check-offer "$FINGERPRINT" sol-channel.bin gitbox-linux-amd64.sol-app.tar next \
+  "$VERSION" "$REVIEWED_SHA256" previous.bin "$LAST_RECORD_SHA256"
+```
+
+For a disposable rehearsal use Linux amd64 and a clean Sol 0.3.39 checkout.
+Run `bash tools/rehearse.sh /path/to/sol old.tar reviewed.tar /path/to/sol-cli`.
+It pins the two real archive hashes, exercises the offline CLI with temporary
+keys, checks a synthetic ledger advance, and substitutes the CLI record for
+the upstream test signer. The real daemons test repository continuity,
+paired approval, bulk check and apply, and rollback. No production publisher
+or external service is required.
