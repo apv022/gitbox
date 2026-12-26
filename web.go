@@ -448,6 +448,10 @@ func (f *Forge) tokensPage(q *rq) {
 }
 
 func (f *Forge) accountPage(q *rq) {
+	if !q.p.fullAccount() && !q.p.anonymous() {
+		q.fail(fail("forbidden", "sign in with full account access"))
+		return
+	}
 	if q.p.User == "" {
 		q.fail(fail("unauthorized", "sign in first"))
 		return

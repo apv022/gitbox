@@ -9,9 +9,9 @@ changing the primary URL, repository storage or Sol identity.
 
 1. Back up the existing data directory and verify a restore to a separate
    location. Check which repositories have **public** visibility. Review
-   their full history, issues, pull requests, release assets, and author
+   their full object stores (including prior fork submissions, deleted history and imported refs), issues, pull requests, release assets, and author
    email addresses before making them reachable. Previously public repos
-   will also be visible. Copies already cloned cannot be recalled.
+   will also be visible. For repositories that ever held sensitive material, use a separate reviewed clean export. Hidden refs alone cannot keep Git objects confidential. Copies already cloned cannot be recalled.
 2. Use a dedicated hostname, such as `git.apv.cool`. Choose the
    Sol gateway (preferred), [Cloudflare Tunnel](TUNNEL.md) or Caddy on the same machine. Keep the upstream HTTP
    listener on loopback. Keep all other services private and use a separate

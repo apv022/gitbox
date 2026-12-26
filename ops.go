@@ -82,6 +82,20 @@ func (f *Forge) needOwner(p principal) error {
 	return nil
 }
 
+func (p principal) fullAccount() bool {
+	return !p.anonymous() && p.Write && !p.Agent && p.Repos == nil
+}
+
+func (p principal) contribute(repo string) error {
+	if err := needUser(p); err != nil {
+		return err
+	}
+	if p.Agent || !p.Write || (p.Repos != nil && !slices.Contains(p.Repos, repo)) {
+		return fail("forbidden", "a write credential for this repository is required")
+	}
+	return nil
+}
+
 func needUser(p principal) error {
 	if p.anonymous() {
 		return fail("unauthorized", "sign in first")
@@ -383,6 +397,9 @@ func (f *Forge) acceptInvite(p principal, code, name string) (user, token string
 	if p.Owner || p.Agent {
 		return "", "", fail("bad_request", "the owner does not need an invitation")
 	}
+	if !p.anonymous() && !p.fullAccount() {
+		return "", "", fail("forbidden", "sign in with a full account to accept this invitation")
+	}
 	newUser := p.User == ""
 	if newUser {
 		name = cmp(inv.User, name)
@@ -483,7 +500,7 @@ func (f *Forge) setMember(p principal, repo, user string, role Role, dry bool) e
 // setUser changes an account: disable (which ends all its sessions and tokens at once),
 // enable, link to a Sol person, or set the email used for merge commits.
 func (f *Forge) setUser(p principal, user string, disabled *bool, solPerson, email *string, dry bool) error {
-	self := p.User == user && !p.anonymous()
+	self := p.User == user && p.fullAccount()
 	if !f.isOwner(p) && !(self && disabled == nil && solPerson == nil) {
 		return fail("forbidden", "only the owner may do this")
 	}
@@ -684,8 +701,8 @@ func (f *Forge) fork(ctx context.Context, p principal, repo, name string, dry bo
 	if err := needUser(p); err != nil {
 		return err
 	}
-	if p.Agent {
-		return fail("forbidden", "agents may not fork")
+	if !p.fullAccount() {
+		return fail("forbidden", "forking requires full account access")
 	}
 	m := f.repoMeta(repo)
 	if !m.Forks && role < RoleAdmin {
@@ -701,13 +718,27 @@ func (f *Forge) fork(ctx context.Context, p principal, repo, name string, dry bo
 	if dry {
 		return nil
 	}
-	f.writes.RLock()
-	defer f.writes.RUnlock()
-	if _, err := runGit(ctx, f.repos, 1024, nil, "clone", "--quiet", "--bare", "--no-local", "--no-hardlinks", "--template=", "--", src, dir); err != nil {
-		os.RemoveAll(dir)
+	// Never clean up another operation's destination after a clone fails.
+	tmp, err := os.MkdirTemp(f.root, "fork-")
+	if err != nil {
 		return err
 	}
-	runGit(ctx, dir, 256, nil, "remote", "remove", "origin")
+	defer os.RemoveAll(tmp)
+	work := filepath.Join(tmp, "repo.git")
+	if _, err := runGit(ctx, tmp, 1024, nil, "clone", "--quiet", "--bare", "--no-local", "--no-hardlinks", "--template=", "--", src, work); err != nil {
+		return err
+	}
+	if _, err := runGit(ctx, work, 256, nil, "remote", "remove", "origin"); err != nil {
+		return err
+	}
+	f.writes.Lock()
+	defer f.writes.Unlock()
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		return fail("conflict", "repository exists")
+	}
+	if err := os.Rename(work, dir); err != nil {
+		return err
+	}
 	err = f.update(func(st *state) error {
 		fm := defaultMeta()
 		fm.ForkOf, fm.Description, fm.Created = repo, m.Description, f.now().UTC()
@@ -768,8 +799,11 @@ func (f *Forge) importMirror(ctx context.Context, p principal, name, source stri
 	if err != nil {
 		return fail("bad_request", "import failed: %v", err)
 	}
-	f.writes.RLock()
-	defer f.writes.RUnlock()
+	f.writes.Lock()
+	defer f.writes.Unlock()
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		return fail("conflict", "repository exists")
+	}
 	if err := os.Rename(work, dir); err != nil {
 		if _, serr := os.Lstat(dir); serr == nil {
 			return fail("conflict", "repository exists")

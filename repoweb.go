@@ -179,11 +179,7 @@ func (f *Forge) commits(q *rq, dir, ref, p, page string, data map[string]any) {
 	}
 	n, _ := strconv.Atoi(page)
 	n = max(n, 0)
-	spec := ""
-	if cp != "" {
-		spec = ":(literal)" + cp
-	}
-	cs, err := history(q.ctx(), dir, id, "", spec, n*50, 51)
+	cs, err := history(q.ctx(), dir, id, "", cp, n*50, 51)
 	if err != nil {
 		q.fail(err)
 		return
@@ -261,7 +257,7 @@ func (f *Forge) archivePage(q *rq, dir, repo, ref, format string) {
 	name := fmt.Sprintf("%s-%s", repo, id[:10])
 	q.w.Header().Set("Content-Type", map[string]string{"zip": "application/zip", "tar.gz": "application/gzip"}[format])
 	q.w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name+"."+format))
-	if err := archive(q.ctx(), dir, id, name, format, q.w); err != nil {
+	if err := archive(q.ctx(), dir, id, name, format, q.w); err != nil && !q.p.anonymous() {
 		q.f.audit(q.p, "archive.error", repo, err.Error())
 	}
 }
@@ -340,7 +336,7 @@ func (f *Forge) issuePages(q *rq, dir string, rv *repoView, pulls bool, rest str
 		// Refresh writes a ref and merge simulation can write Git objects.
 		// Public visitors see the pinned review. Signed-in same-repository
 		// reviewers need the latest head to recognize stale line comments.
-		canUpdate := publicReadOnlyOrigin(q.r) == "" && !q.p.anonymous() &&
+		canUpdate := publicReadOnlyOrigin(q.r) == "" && q.p.contribute(rv.Name) == nil &&
 			(rv.Name == i.Pull.HeadRepo || rv.Writer || (q.p.name() == i.Author && f.role(q.p, i.Pull.HeadRepo) >= RoleWrite))
 		if canUpdate {
 			i, err = f.refreshPull(q.ctx(), rv.Name, n)

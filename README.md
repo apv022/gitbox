@@ -277,7 +277,9 @@ private. Members are **readers**, **writers** or **admins**; the owner is admin 
 - Private names, refs and pages are never shown to people who may not read them: a private
   repository and a missing one give the same answer.
 - Sol agents can read, and can run writes only where the manifest asks for the owner's
-  approval. Agents never push.
+  approval. Sol agent streams cannot push. A shell worker can use a separate
+  owner-issued seven-day grant for one repository over private smart HTTP.
+  See [worker setup, inspection and retirement](HOMELAB.md).
 - Every change (pushes, merges, members, tokens, releases, imports) goes to an activity log.
 
 ## Releases are not Git
@@ -288,6 +290,21 @@ SHA-256) signed with the node's ML-DSA-87 release key (`/-/release-key`, `git.re
 An app updater should trust a published manifest, never whatever is at the tip of a branch.
 
 ## Contributions
+
+A credential must allow writes in the repository even for a comment.
+Only writers may submit approvals or request changes. Limited tokens cannot
+manage the whole account. Review active grants in Repository settings under
+Agent access. Only the owner can enable public visibility when the separate
+read-only listener is configured.
+
+Submitting a fork change requires write permission on the source. The
+submission copies its commit and reachable history into the destination.
+Treat those objects as shared with destination readers. The review stays
+pinned to the submitted commit. Later pushes require a new request.
+The UI checks access to both repositories for cross-repository discussions.
+Hidden Git refs are not a confidentiality boundary. Use separate repositories
+and stores for material with different audiences.
+
 
 Issues and comments; pull requests from a branch or from a fork (a repository accepts forks
 only when an admin turns them on), with commits, diff, approvals and change requests. A pull
@@ -364,6 +381,18 @@ ritbox backup  -data DIR -out ritbox.tar.gz      # consistent: pushes wait while
 ritbox restore -in ritbox.tar.gz -data NEWDIR    # empty folder only; verifies before finishing
 ritbox verify  -data DIR [-backup ritbox.tar.gz] # fsck, refs and file hashes
 ```
+
+Restore only operator-controlled archives with independently authenticated
+provenance. Checksums in an archive detect corruption. An attacker able
+to replace a backup can replace its inventory too. Verify available space
+and extract into an empty, isolated directory before permitting any network
+access. Compare visibility, grants, revocations and listener settings before
+restarting. A failed extraction can leave partial files. Never serve those.
+New snapshots include a checksum for every captured file, including Git and
+LFS objects. Older snapshots have reduced file coverage. The inventory is
+limited to 64 MiB. Quiesce writes if a file changes during capture. Run
+`verify -backup` against the untouched restored copy because even a new
+audit entry can change the live instance.
 
 A backup holds the repositories, state (accounts, token hashes, issues, pull requests,
 releases), release files and the release signing key, so keep it private. `git.backup` writes

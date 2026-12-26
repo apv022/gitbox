@@ -60,7 +60,7 @@
 {{if .IsOwner}}<a href="/-/admin" {{if eq .Section "admin"}}aria-current="page"{{end}}>{{template "icon" "server"}}Instance settings</a>{{end}}
 {{if .Signed}}
 <a href="/-/tokens" {{if eq .Section "tokens"}}aria-current="page"{{end}}>{{template "icon" "key"}}Access tokens</a>
-{{if not .Sol}}<a href="/-/account" {{if eq .Section "account"}}aria-current="page"{{end}}>{{template "icon" "user"}}{{.Me}}</a>
+{{if not .Sol}}{{if .FullAccount}}<a href="/-/account" {{if eq .Section "account"}}aria-current="page"{{end}}>{{template "icon" "user"}}{{.Me}}</a>{{else}}<span>{{.Me}} · Limited</span>{{end}}
 <form method="post" action="/-/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">{{template "icon" "exit"}}Sign out</button></form>
 {{else}}<span class="note">{{template "icon" "user"}}{{.Me}} · Sol</span>{{end}}
 {{else}}<a href="/-/login" {{if eq .Section "login"}}aria-current="page"{{end}}>{{template "icon" "user"}}Sign in</a>{{end}}

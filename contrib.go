@@ -89,7 +89,7 @@ func (f *Forge) createIssue(p principal, repo, title, body string, dry bool) (in
 	if _, _, err := f.need(p, repo, RoleRead); err != nil {
 		return 0, err
 	}
-	if err := needUser(p); err != nil {
+	if err := p.contribute(repo); err != nil {
 		return 0, err
 	}
 	if err := checkText(title, body); err != nil {
@@ -125,7 +125,7 @@ func (f *Forge) comment(p principal, repo string, n int, body string, dry bool) 
 	if _, _, err := f.need(p, repo, RoleRead); err != nil {
 		return err
 	}
-	if err := needUser(p); err != nil {
+	if err := p.contribute(repo); err != nil {
 		return err
 	}
 	if strings.TrimSpace(body) == "" || len(body) > maxText {
@@ -164,7 +164,7 @@ func (f *Forge) setIssueOpen(p principal, repo string, n int, open, dry bool) er
 	if err != nil {
 		return err
 	}
-	if err := needUser(p); err != nil {
+	if err := p.contribute(repo); err != nil {
 		return err
 	}
 	i, ok := f.issue(repo, n)
@@ -202,13 +202,17 @@ func (f *Forge) createPull(ctx context.Context, p principal, repo, base, headRep
 	if err != nil {
 		return 0, err
 	}
-	if err := needUser(p); err != nil {
+	if err := p.contribute(repo); err != nil {
 		return 0, err
 	}
 	if headRepo == "" {
 		headRepo = repo
 	}
-	hdir, _, err := f.need(p, headRepo, RoleRead)
+	headRole := RoleRead
+	if headRepo != repo {
+		headRole = RoleWrite
+	}
+	hdir, _, err := f.need(p, headRepo, headRole)
 	if err != nil {
 		return 0, err
 	}
@@ -287,7 +291,8 @@ func (f *Forge) refreshPull(ctx context.Context, repo string, n int) (Issue, err
 	if !ok || i.Pull == nil {
 		return Issue{}, fail("not_found", "no such pull request")
 	}
-	if !i.Open || i.Pull.Merged {
+	// A fork submission is a snapshot. Later pushes may contain private work.
+	if !i.Open || i.Pull.Merged || i.Pull.HeadRepo != repo {
 		return i, nil
 	}
 	dir, err := f.repoDir(repo)
@@ -320,8 +325,11 @@ func (f *Forge) review(ctx context.Context, p principal, repo string, n int, ver
 	if err != nil {
 		return err
 	}
-	if err := needUser(p); err != nil {
+	if err := p.contribute(repo); err != nil {
 		return err
+	}
+	if verdict != "comment" && f.role(p, repo) < RoleWrite {
+		return fail("forbidden", "a repository writer must submit a verdict")
 	}
 	if verdict != "approve" && verdict != "changes" && verdict != "comment" {
 		return fail("bad_request", "a review is approve, changes or comment")
@@ -329,7 +337,12 @@ func (f *Forge) review(ctx context.Context, p principal, repo string, n int, ver
 	if len(body) > maxText {
 		return fail("bad_request", "text too long")
 	}
-	i, err := f.refreshPull(ctx, repo, n)
+	i, visible := f.visibleIssue(p, repo, n)
+	if !visible || i.Pull == nil {
+		err = notFound
+	} else if !dry {
+		i, err = f.refreshPull(ctx, repo, n)
+	}
 	if err != nil {
 		return err
 	}
@@ -465,7 +478,12 @@ func (f *Forge) merge(ctx context.Context, p principal, repo string, n int, meth
 	if method != "merge" && method != "fast-forward" {
 		return "", fail("bad_request", "method is merge or fast-forward")
 	}
-	i, err := f.refreshPull(ctx, repo, n)
+	i, visible := f.visibleIssue(p, repo, n)
+	if !visible || i.Pull == nil {
+		err = notFound
+	} else if !dry {
+		i, err = f.refreshPull(ctx, repo, n)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -607,7 +625,7 @@ func (f *Forge) createRelease(ctx context.Context, p principal, repo, tag, targe
 		if target == "" {
 			return fail("bad_request", "tag %s does not exist; give a target branch or commit", tag)
 		}
-		if id, err = resolve(ctx, dir, target); err != nil {
+		if id, err = resolve(ctx, dir, target); err != nil || !onBranchOrTag(ctx, dir, id) {
 			return fail("bad_request", "unknown target %s", target)
 		}
 	}

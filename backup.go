@@ -27,10 +27,11 @@ import (
 const backupVersion = 1
 
 type backupManifest struct {
-	Version int                          `json:"version"`
-	Created time.Time                    `json:"created"`
-	Refs    map[string]map[string]string `json:"refs"`  // repo -> ref -> object
-	Files   map[string]string            `json:"files"` // forge/ and releases/ path -> sha256
+	Complete bool                         `json:"complete,omitempty"`
+	Version  int                          `json:"version"`
+	Created  time.Time                    `json:"created"`
+	Refs     map[string]map[string]string `json:"refs"`  // repo -> ref -> object
+	Files    map[string]string            `json:"files"` // relative file path -> sha256
 }
 
 // backupDirs are the parts of the data folder a backup carries. hooks/ is rewritten on start
@@ -49,11 +50,11 @@ func (f *Forge) backup(ctx context.Context, w io.Writer) (*backupManifest, error
 	if err != nil {
 		return nil, err
 	}
-	m := &backupManifest{Version: backupVersion, Created: f.now().UTC(), Refs: map[string]map[string]string{}, Files: map[string]string{}}
+	m := &backupManifest{Complete: true, Version: backupVersion, Created: f.now().UTC(), Refs: map[string]map[string]string{}, Files: map[string]string{}}
 	for _, name := range f.repoNames() {
 		dir, err := f.repoDir(name)
 		if err != nil {
-			continue
+			return nil, err
 		}
 		rs, err := allRefs(ctx, dir)
 		if err != nil {
@@ -66,6 +67,9 @@ func (f *Forge) backup(ctx context.Context, w io.Writer) (*backupManifest, error
 		err := filepath.WalkDir(filepath.Join(f.root, d), func(p string, e fs.DirEntry, err error) error {
 			if err != nil {
 				return err
+			}
+			if !e.IsDir() && !e.Type().IsRegular() {
+				return fmt.Errorf("unsupported snapshot entry %q", p)
 			}
 			if e.Type().IsRegular() {
 				files = append(files, p)
@@ -81,16 +85,14 @@ func (f *Forge) backup(ctx context.Context, w io.Writer) (*backupManifest, error
 	m.Files["forge/state.json"] = hex.EncodeToString(sum[:])
 	for _, p := range files {
 		rel := filepath.ToSlash(strings.TrimPrefix(p, f.root+string(filepath.Separator)))
-		if strings.HasPrefix(rel, "forge/") || strings.HasPrefix(rel, "releases/") {
-			if rel == "forge/state.json" || strings.HasPrefix(path.Base(rel), ".") {
-				continue
-			}
-			h, err := fileSHA256(p)
-			if err != nil {
-				return nil, err
-			}
-			m.Files[rel] = h
+		if rel == "forge/state.json" || (strings.HasPrefix(rel, "forge/") && strings.HasPrefix(path.Base(rel), ".")) {
+			continue
 		}
+		h, err := fileSHA256(p)
+		if err != nil {
+			return nil, err
+		}
+		m.Files[rel] = h
 	}
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
@@ -102,6 +104,9 @@ func (f *Forge) backup(ctx context.Context, w io.Writer) (*backupManifest, error
 		return err
 	}
 	mb, _ := json.MarshalIndent(m, "", " ")
+	if len(mb) > 64<<20 {
+		return nil, errors.New("backup inventory exceeds 64 MiB")
+	}
 	if err := add("backup.json", 0o600, mb); err != nil {
 		return nil, err
 	}
@@ -126,7 +131,11 @@ func (f *Forge) backup(ctx context.Context, w io.Writer) (*backupManifest, error
 		}
 		err = tw.WriteHeader(&tar.Header{Name: rel, Mode: int64(fi.Mode().Perm()), Size: fi.Size(), ModTime: fi.ModTime(), Typeflag: tar.TypeReg})
 		if err == nil {
-			_, err = io.Copy(tw, fh)
+			digest := sha256.New()
+			_, err = io.Copy(io.MultiWriter(tw, digest), fh)
+			if err == nil && hex.EncodeToString(digest.Sum(nil)) != m.Files[rel] {
+				err = fmt.Errorf("file changed during backup: %s; pause writes and retry", rel)
+			}
 		}
 		fh.Close()
 		if err != nil {
@@ -186,62 +195,18 @@ func restore(ctx context.Context, r io.Reader, root string) (*Forge, *verifyRepo
 	if !filepath.IsAbs(root) {
 		return nil, nil, errors.New("the data folder must be an absolute path")
 	}
+	if fi, e := os.Lstat(filepath.Clean(root)); e == nil && !fi.IsDir() {
+		return nil, nil, errors.New("restore requires a real directory")
+	}
 	if ents, err := os.ReadDir(root); err == nil && len(ents) > 0 {
 		return nil, nil, fmt.Errorf("%s is not empty; restore only into a new folder", root)
 	}
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, nil, err
 	}
-	gz, err := gzip.NewReader(r)
+	m, err := scanBackup(ctx, r, root)
 	if err != nil {
 		return nil, nil, err
-	}
-	tr := tar.NewReader(gz)
-	var m *backupManifest
-	for {
-		h, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		name := h.Name
-		if h.Typeflag != tar.TypeReg || !fs.ValidPath(name) || strings.Contains(name, "\\") {
-			return nil, nil, fmt.Errorf("unexpected entry %q in the backup", name)
-		}
-		if name == "backup.json" {
-			m = &backupManifest{}
-			if err := json.NewDecoder(io.LimitReader(tr, 64<<20)).Decode(m); err != nil {
-				return nil, nil, fmt.Errorf("backup.json: %w", err)
-			}
-			if m.Version != backupVersion {
-				return nil, nil, fmt.Errorf("backup version %d is not supported", m.Version)
-			}
-			continue
-		}
-		top, _, _ := strings.Cut(name, "/")
-		if m == nil || !contains(backupDirs, top) {
-			return nil, nil, fmt.Errorf("unexpected entry %q in the backup", name)
-		}
-		dst := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-			return nil, nil, err
-		}
-		fh, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, os.FileMode(h.Mode).Perm()&0o700|0o600)
-		if err != nil {
-			return nil, nil, err
-		}
-		_, err = io.Copy(fh, tr)
-		if cerr := fh.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-	}
-	if m == nil {
-		return nil, nil, errors.New("not a ritbox backup")
 	}
 	// Empty directories that Git needs (refs/heads, refs/tags) are not in the archive.
 	ents, _ := os.ReadDir(filepath.Join(root, "repos"))
@@ -322,16 +287,17 @@ func (f *Forge) verify(ctx context.Context, m *backupManifest) *verifyReport {
 			}
 		}
 		for rel, sum := range m.Files {
+			if !inventoryPath(rel) {
+				bad("invalid inventory path")
+				continue
+			}
 			h, err := fileSHA256(filepath.Join(f.root, filepath.FromSlash(rel)))
 			if err != nil {
-				if rel == "forge/state.json" {
-					continue // rewritten on open; checked below by content
-				}
 				bad("%s: %v", rel, err)
 				continue
 			}
 			rep.Files++
-			if h != sum && rel != "forge/state.json" {
+			if h != sum {
 				bad("%s: checksum differs", rel)
 			}
 		}
@@ -341,6 +307,10 @@ func (f *Forge) verify(ctx context.Context, m *backupManifest) *verifyReport {
 		for repo, rels := range st.Releases {
 			for _, rel := range rels {
 				for _, a := range rel.Assets {
+					if !validRepo(repo) || !assetName.MatchString(a.Name) {
+						bad("invalid release asset path")
+						continue
+					}
 					h, err := fileSHA256(f.assetPath(repo, rel.Tag, a.Name))
 					if err != nil || h != a.SHA256 {
 						bad("%s %s %s: release file missing or changed", repo, rel.Tag, a.Name)
@@ -358,22 +328,125 @@ func (f *Forge) verify(ctx context.Context, m *backupManifest) *verifyReport {
 	return rep
 }
 
-// readBackupManifest reads backup.json from a backup file without unpacking the rest.
+// Verify and restore share the same stream checks. An empty destination
+// discards content, so verify never extracts a second copy onto disk.
+func scanBackup(ctx context.Context, r io.Reader, root string) (*backupManifest, error) {
+	gz, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, err
+	}
+	tr := tar.NewReader(gz)
+	defer gz.Close()
+	seen := map[string]bool{}
+	var m *backupManifest
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		name := h.Name
+		if h.Typeflag != tar.TypeReg || seen[name] || (name != "backup.json" && !inventoryPath(name)) {
+			return nil, fmt.Errorf("unexpected entry %q in the backup", name)
+		}
+		if name == "backup.json" {
+			if m != nil {
+				return nil, errors.New("duplicate backup manifest")
+			}
+			m, err = decodeInventory(tr, h)
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		top, _, _ := strings.Cut(name, "/")
+		if m == nil || !contains(backupDirs, top) {
+			return nil, fmt.Errorf("unexpected entry %q in the backup", name)
+		}
+		if _, ok := m.Files[name]; !ok && (m.Complete || top != "repos") {
+			return nil, fmt.Errorf("unexpected file %s", name)
+		}
+		var out io.Writer = io.Discard
+		var fh *os.File
+		if root != "" {
+			dst := filepath.Join(root, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+				return nil, err
+			}
+			fh, err = os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, os.FileMode(h.Mode).Perm()&0o700|0o600)
+			if err != nil {
+				return nil, err
+			}
+			out = fh
+		}
+		sum := sha256.New()
+		_, err = io.Copy(io.MultiWriter(out, sum), tr)
+		digest := hex.EncodeToString(sum.Sum(nil))
+		if expected, ok := m.Files[name]; ok && digest != expected {
+			err = fmt.Errorf("checksum differs for %s", name)
+		}
+		if strings.HasPrefix(name, "repos/") && strings.HasSuffix(path.Dir(name), ".git/lfs-objects") && digest != path.Base(name) {
+			err = errors.New("invalid LFS content digest")
+		}
+		seen[name] = true
+		if fh != nil {
+			if cerr := fh.Close(); err == nil {
+				err = cerr
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if m == nil {
+		return nil, errors.New("not a ritbox backup")
+	}
+	for name := range m.Files {
+		if !seen[name] {
+			return nil, fmt.Errorf("missing file %s", name)
+		}
+	}
+	if n, err := io.Copy(io.Discard, io.LimitReader(gz, 1)); err != nil || n != 0 {
+		return nil, errors.New("incomplete or trailing backup data")
+	}
+	return m, nil
+}
 func readBackupManifest(name string) (*backupManifest, error) {
 	fh, err := os.Open(name)
 	if err != nil {
 		return nil, err
 	}
 	defer fh.Close()
-	gz, err := gzip.NewReader(fh)
-	if err != nil {
-		return nil, err
+	return scanBackup(context.Background(), fh, "")
+}
+
+func inventoryPath(name string) bool {
+	top, tail, ok := strings.Cut(name, "/")
+	return ok && tail != "" && contains(backupDirs, top) && fs.ValidPath(name) && !strings.ContainsAny(name, "\\\x00")
+}
+func decodeInventory(r io.Reader, h *tar.Header) (*backupManifest, error) {
+	if h.Typeflag != tar.TypeReg || h.Size > 64<<20 {
+		return nil, errors.New("invalid backup manifest size or type")
 	}
-	tr := tar.NewReader(gz)
-	h, err := tr.Next()
-	if err != nil || h.Name != "backup.json" {
-		return nil, errors.New("not a ritbox backup")
+	var m backupManifest
+	b, err := io.ReadAll(io.LimitReader(r, 64<<20))
+	if err != nil || json.Unmarshal(b, &m) != nil || m.Version != backupVersion || m.Refs == nil || m.Files["forge/state.json"] == "" {
+		return nil, errors.New("invalid or unsupported backup manifest")
 	}
-	m := &backupManifest{}
-	return m, json.NewDecoder(io.LimitReader(tr, 64<<20)).Decode(m)
+	for key, digest := range m.Files {
+		if _, err := hex.DecodeString(digest); !inventoryPath(key) || len(digest) != 64 || err != nil {
+			return nil, errors.New("invalid backup file inventory")
+		}
+	}
+	for name := range m.Refs {
+		if !validRepo(name) {
+			return nil, errors.New("invalid repository in backup")
+		}
+	}
+	return &m, nil
 }

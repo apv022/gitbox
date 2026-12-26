@@ -73,7 +73,7 @@
 {{else}}<tr><td colspan="5">No tokens.</td></tr>{{end}}
 </tbody>
 </table>
-<h2>New token</h2>
+{{if .FullAccount}}<h2>New token</h2>
 <form method="post" action="/-/tokens" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 {{if .Owner}}<label for="tu">For user (empty: yourself)</label><input id="tu" name="user">{{end}}
@@ -82,7 +82,7 @@
 <label for="tr">Only these repositories (space separated; empty: all you can access)</label><input id="tr" name="repos">
 <label for="td">Days valid (1 to 366)</label><input id="td" name="days" type="number" min="1" max="366" value="90">
 <button>Create token</button>
-</form>
+</form>{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "account"}}{{template "head" .}}
@@ -103,7 +103,7 @@
 <label for="rd">Description</label><input id="rd" name="description">
 <fieldset><legend>Visibility</legend>{{with .ReadOnlyURL}}<p class="note">The owner can publish public repositories at {{.}}. Check the full history and release files first.</p>{{end}}
 <label class="check"><input type="radio" name="visibility" value="private" checked> Private: only people you invite</label>
-<label class="check"><input type="radio" name="visibility" value="public"> Public: anyone can read and clone; only invited writers push</label>
+<label class="check"><input type="radio" name="visibility" value="public"> Public · Anyone can read and clone{{with .ReadOnlyURL}} at {{.}}{{end}}</label>
 </fieldset>
 <button>Create</button>
 </form>
@@ -189,7 +189,7 @@ git push origin master</pre>
 {{template "entries" .}}
 {{with .Readme}}<section class="document" aria-labelledby="readme-h"><h2 id="readme-h">{{$.ReadmeName}}</h2>{{if markdownFile $.ReadmeName}}<div class="readme markdown">{{markdown .}}</div>{{else}}<pre class="readme">{{.}}</pre>{{end}}{{if $.ReadmeCut}}<p class="note">Cut short.</p>{{end}}</section>{{end}}
 {{end}}
-{{if and .Signed .Repo.Forks}}<details class="fork"><summary>{{template "icon" "branch"}}Fork repository</summary>
+{{if and .FullAccount .Repo.Forks}}<details class="fork"><summary>{{template "icon" "branch"}}Fork repository</summary>
 <form method="post" action="/{{.Repo.Name}}/fork" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="fk">Name of your fork</label><input id="fk" name="name" required><button>Fork</button></form></details>{{end}}
 {{template "foot" .}}{{end}}
 
@@ -243,7 +243,7 @@ git push origin master</pre>
 <form method="get" action="/{{.Repo.Name}}/compare" class="inline"><label for="cb">Base</label> <input id="cb" name="base" value="{{.Base}}" required> <label for="ch">Head</label> <input id="ch" name="head" value="{{.Head}}" required> <button>Compare</button></form>
 {{if .Commits}}<h2>Commits</h2><ol class="list commits">{{range .Commits}}<li><a href="/{{$.Repo.Name}}/commit/{{.ID}}" class="mono">{{.Short}}</a> {{.Subject}}</li>{{end}}</ol>{{end}}
 {{with .Diff}}<h2>Changes</h2>{{template "diff" .}}{{end}}
-{{if and .Signed .Commits}}<p><a href="/{{.Repo.Name}}/pulls/new?base={{.Base}}&amp;head={{.Head}}">Open a pull request</a></p>{{end}}
+{{if and .Contribute .Commits}}<p><a href="/{{.Repo.Name}}/pulls/new?base={{.Base}}&amp;head={{.Head}}">Open a pull request</a></p>{{end}}
 {{template "foot" .}}{{end}}
 
 {{define "refs"}}{{template "head" .}}
@@ -254,7 +254,7 @@ git push origin master</pre>
 {{template "foot" .}}{{end}}
 
 {{define "issues"}}{{template "head" .}}
-<div class="bar"><h1>{{if eq .Kind "pulls"}}Pull requests{{else}}Issues{{end}}</h1>{{if .Signed}}<a class="primary" href="/{{.Repo.Name}}/{{.Kind}}/new">{{template "icon" "plus"}}New {{if eq .Kind "pulls"}}pull request{{else}}issue{{end}}</a>{{end}}</div>
+<div class="bar"><h1>{{if eq .Kind "pulls"}}Pull requests{{else}}Issues{{end}}</h1>{{if .Contribute}}<a class="primary" href="/{{.Repo.Name}}/{{.Kind}}/new">{{template "icon" "plus"}}New {{if eq .Kind "pulls"}}pull request{{else}}issue{{end}}</a>{{end}}</div>
 <div class="bar"><nav class="filter" aria-label="State">
 <a href="?state=open&amp;q={{.Query}}" {{if eq .State "open"}}aria-current="page"{{end}}>Open</a>
 <a href="?state=closed&amp;q={{.Query}}" {{if eq .State "closed"}}aria-current="page"{{end}}>Closed</a>
@@ -271,6 +271,7 @@ git push origin master</pre>
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 {{if eq .Kind "pulls"}}
 <label for="pb">Merge into (base branch)</label><input id="pb" name="base" value="{{.Base}}" required list="branches">
+<p class="note">Submitting from a fork copies the selected commit and its history to the destination. Only submit history safe for everyone with access there. Later pushes stay in the fork.</p>
 <label for="phr">From repository (empty: this one; or your fork)</label><input id="phr" name="head_repo" value="{{.HeadRepo}}">
 <label for="ph">From branch (head)</label><input id="ph" name="head" value="{{.HeadParam}}" required list="branches">
 <datalist id="branches">{{range .Branches}}<option value="{{.Name}}">{{end}}</datalist>
@@ -285,6 +286,7 @@ git push origin master</pre>
 <h1>{{.Issue.Title}} <span class="note">#{{.Issue.Number}}</span></h1>
 <p><span class="badge">{{if .Issue.Pull}}{{if .Issue.Pull.Merged}}merged{{else if .Issue.Open}}open{{else}}closed{{end}}{{else}}{{if .Issue.Open}}open{{else}}closed{{end}}{{end}}</span> opened by {{.Issue.Author}} on {{date .Issue.Created}}{{with .Issue.Imported}} · imported from {{.}}{{end}}</p>
 {{with .Issue.Pull}}<p>Wants to merge <strong>{{.HeadRepo}}:{{.Head}}</strong> (<span class="mono">{{short .HeadSHA}}</span>) into <strong>{{.Base}}</strong>.{{if .Merged}} Merged by {{.MergedBy}} as <a href="/{{$.Repo.Name}}/commit/{{.MergeSHA}}" class="mono">{{short .MergeSHA}}</a> on {{date .MergedAt}}.{{end}}</p>{{end}}
+{{if and .Issue.Pull (ne .Issue.Pull.HeadRepo .Repo.Name)}}<p class="note">Fork submissions use the original commit. Open a new request to propose a different commit.</p>{{end}}
 {{with .Issue.Body}}<div class="readme markdown">{{markdown .}}</div>{{end}}
 {{if .Issue.Pull}}
 {{with .Merge.RequiredCI}}<p role="status"><strong>Required CI</strong> · {{.}}</p>{{end}}
@@ -297,11 +299,11 @@ git push origin master</pre>
 <div>{{.Author}} · {{date .Created}} · <span class="mono">{{short .HeadSHA}}</span></div>
 <div class="markdown">{{markdown .Body}}</div>
 {{with .Replies}}<ol class="list">{{range .}}<li><div>{{.Author}} · {{date .Created}}</div><div class="markdown">{{markdown .Body}}</div></li>{{end}}</ol>{{end}}
-{{if and $.Signed $.Issue.Open}}<form method="post" action="/{{$.Repo.Name}}/pulls/{{$.Issue.Number}}/line-reply" class="stack">
+{{if and $.Contribute $.Issue.Open}}<form method="post" action="/{{$.Repo.Name}}/pulls/{{$.Issue.Number}}/line-reply" class="stack">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="thread" value="{{.ID}}">
 <label for="line-reply-{{.ID}}">Reply to this line comment</label><textarea id="line-reply-{{.ID}}" name="body" rows="2" required maxlength="4096"></textarea>
 <button>Reply</button></form>{{end}}</li>{{else}}<li>No line comments yet.</li>{{end}}</ul>
-{{if and .Signed .Issue.Open .ReviewBase .Diff (not .Cut)}}
+{{if and .Contribute .Issue.Open .ReviewBase .Diff (not .Cut)}}
 <details><summary>Comment on a changed line</summary><form method="post" action="/{{.Repo.Name}}/pulls/{{.Issue.Number}}/line-comment" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="base" value="{{.ReviewBase}}"><input type="hidden" name="head" value="{{.Issue.Pull.HeadSHA}}">
 <label for="line-path">File path</label><input id="line-path" name="path" placeholder="src/example.go" required>
@@ -312,13 +314,13 @@ git push origin master</pre>
 {{with .Issue.Pull.HistoricalReviews}}<h2>Imported review history</h2><p>Historical GitHub verdicts do not count as Gitbox approvals.</p><ul class="list">{{range .}}<li><strong>{{.Author}}</strong> {{.State}} at <span class="mono">{{short .Commit}}</span>, {{date .Created}}{{with .Body}}<div class="markdown">{{markdown .}}</div>{{end}}</li>{{end}}</ul>{{end}}
 <h2>Reviews</h2>
 <ul class="list">{{range .Issue.Pull.Reviews}}<li><strong>{{.User}}</strong> {{if eq .State "approve"}}approved{{else if eq .State "changes"}}requested changes{{else}}commented{{end}} at <span class="mono">{{short .Commit}}</span>, {{date .Created}}{{with .Body}}<pre class="readme">{{.}}</pre>{{end}}</li>{{else}}<li>No reviews yet.</li>{{end}}</ul>
-{{if and .Signed .Issue.Open}}
+{{if and .Contribute .Issue.Open}}
 <form method="post" action="/{{.Repo.Name}}/pulls/{{.Issue.Number}}/review" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <fieldset><legend>Your review</legend>
 <label class="check"><input type="radio" name="verdict" value="comment" checked> Comment</label>
-<label class="check"><input type="radio" name="verdict" value="approve"> Approve</label>
-<label class="check"><input type="radio" name="verdict" value="changes"> Request changes</label>
+{{if .Repo.Writer}}<label class="check"><input type="radio" name="verdict" value="approve"> Approve</label>
+<label class="check"><input type="radio" name="verdict" value="changes"> Request changes</label>{{end}}
 </fieldset>
 <label for="rb">Review comment</label><textarea id="rb" name="body" rows="4"></textarea>
 <button>Submit review</button>
@@ -335,13 +337,13 @@ git push origin master</pre>
 {{end}}
 <h2>Comments</h2>
 <ul class="records">{{range .Issue.Comments}}<li><strong>{{.Author}}</strong> <span class="note">{{date .Created}}</span><div class="readme markdown">{{markdown .Body}}</div></li>{{else}}<li>No comments.</li>{{end}}</ul>
-{{if .Signed}}
+{{if .Contribute}}
 <form method="post" action="/{{.Repo.Name}}/{{.Kind}}/{{.Issue.Number}}/comment" class="stack">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="cb2">Add a comment</label><textarea id="cb2" name="body" rows="5" required></textarea>
 <button>Comment</button>
 </form>
-{{if not (and .Issue.Pull .Issue.Pull.Merged)}}<form method="post" action="/{{.Repo.Name}}/{{.Kind}}/{{.Issue.Number}}/state"><input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Issue.Open}}<input type="hidden" name="open" value="false"><button>Close</button>{{else}}<input type="hidden" name="open" value="true"><button>Reopen</button>{{end}}</form>{{end}}
+{{if and (or .Repo.Writer (eq .Issue.Author .Me)) (not (and .Issue.Pull .Issue.Pull.Merged))}}<form method="post" action="/{{.Repo.Name}}/{{.Kind}}/{{.Issue.Number}}/state"><input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Issue.Open}}<input type="hidden" name="open" value="false"><button>Close</button>{{else}}<input type="hidden" name="open" value="true"><button>Reopen</button>{{end}}</form>{{end}}
 {{end}}
 {{template "foot" .}}{{end}}
 

@@ -66,7 +66,7 @@ func (f *Forge) lineComment(ctx context.Context, p principal, repo string, n int
 	if err != nil {
 		return err
 	}
-	if err := needUser(p); err != nil {
+	if err := p.contribute(repo); err != nil {
 		return err
 	}
 	if p.Agent {
@@ -155,7 +155,7 @@ func (f *Forge) replyLineComment(p principal, repo string, n, thread int, body s
 	if _, _, err := f.need(p, repo, RoleRead); err != nil {
 		return err
 	}
-	if err := needUser(p); err != nil {
+	if err := p.contribute(repo); err != nil {
 		return err
 	}
 	if p.Agent {

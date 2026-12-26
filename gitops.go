@@ -82,6 +82,9 @@ func gitLines(ctx context.Context, dir string, args ...string) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
+	if r.truncated {
+		return nil, fmt.Errorf("Git listing exceeds size limit")
+	}
 	s := strings.TrimRight(string(r.out), "\n")
 	if s == "" {
 		return nil, nil
@@ -238,7 +241,7 @@ func parseCommits(b []byte) []commit {
 
 // history lists up to n commits reachable from id (and not from not, if given), newest first.
 func history(ctx context.Context, dir, id, not, file string, skip, n int) ([]commit, error) {
-	args := []string{"log", "--no-color", "--format=" + commitFormat, "-n", strconv.Itoa(n), "--skip", strconv.Itoa(skip), "--end-of-options", id}
+	args := []string{"--literal-pathspecs", "log", "--no-color", "--format=" + commitFormat, "-n", strconv.Itoa(n), "--skip", strconv.Itoa(skip), "--end-of-options", id}
 	if not != "" {
 		args = append(args, "^"+not)
 	}
@@ -428,4 +431,9 @@ func archive(ctx context.Context, dir, id, prefix, format string, w io.Writer) e
 	cmd.Stdout = w
 	cmd.WaitDelay = 5 * time.Second
 	return cmd.Run()
+}
+
+func onBranchOrTag(ctx context.Context, dir, id string) bool {
+	refs, err := runGit(ctx, dir, 256, nil, "for-each-ref", "--count=1", "--format=%(objectname)", "--contains="+id, "refs/heads/", "refs/tags/")
+	return err == nil && !refs.truncated && len(refs.out) > 0
 }

@@ -21,11 +21,7 @@ func (q *rq) browseCommit(ctx context.Context, dir, repo, rev string) (string, e
 	if err != nil {
 		return "", errNotFound
 	}
-	refs, err := runGit(ctx, dir, 256, nil, "for-each-ref", "--count=1", "--format=%(objectname)", "--contains="+id, "refs/heads/", "refs/tags/")
-	if err != nil || refs.truncated {
-		return "", errNotFound
-	}
-	if len(refs.out) > 0 {
+	if onBranchOrTag(ctx, dir, id) {
 		return id, nil
 	}
 	// A copied fork commit may appear only in a pull request. A ref alone

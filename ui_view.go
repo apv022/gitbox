@@ -10,6 +10,7 @@ import (
 func (q *rq) setView(page string, data map[string]any) {
 	origin := publicReadOnlyOrigin(q.r)
 	data["PublicReadOnly"] = origin != ""
+	data["FullAccount"] = q.p.fullAccount()
 	data["IsBlob"] = page == "blob"
 	switch page {
 	case "repo", "blob", "tree", "find", "blame":
@@ -46,6 +47,7 @@ func (q *rq) setView(page string, data map[string]any) {
 		data["ReadOnlyURL"] = displayRemote(q.f.cfg.PublicReadOnlyURL, false)
 	}
 	if repo, ok := data["Repo"].(*repoView); ok {
+		data["Contribute"] = q.p.contribute(repo.Name) == nil
 		if origin != "" {
 			repo.Clone = origin + "/" + repo.Name + ".git"
 			repo.SolClone = ""

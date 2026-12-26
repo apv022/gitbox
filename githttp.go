@@ -86,7 +86,11 @@ func (f *Forge) serveGitHTTP(w http.ResponseWriter, r *http.Request, p principal
 		return
 	}
 	var cfg, env []string
-	if v := r.Header.Get("Git-Protocol"); v != "" && gitProtocol.MatchString(v) {
+	// Advertise only branches and tags to non-owner readers. Negotiate
+	// classic upload-pack here so hidden object IDs are not v2 fetch targets.
+	if service == "upload-pack" && !f.isOwner(p) {
+		cfg = append(cfg, "-c", "uploadpack.hideRefs=refs/", "-c", "uploadpack.hideRefs=!refs/heads/", "-c", "uploadpack.hideRefs=!refs/tags/", "-c", "uploadpack.allowAnySHA1InWant=false", "-c", "uploadpack.allowReachableSHA1InWant=false", "-c", "uploadpack.allowTipSHA1InWant=false")
+	} else if v := r.Header.Get("Git-Protocol"); v != "" && gitProtocol.MatchString(v) {
 		env = append(env, "GIT_PROTOCOL="+v)
 	}
 	if service == "receive-pack" {

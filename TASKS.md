@@ -5,6 +5,23 @@ keep this list current in the same commit as the work, and delete a task when it
 Report on finishing: final SHA, checks run with counts, remaining risks, manual phone steps,
 and anything Sol (Codex) must pin or provide.
 
+## Independent review of d429f53
+
+- Restricted read-only and out-of-scope credentials across review verdicts,
+  contribution writes, account edits and invite acceptance. Anonymous archive
+  failures no longer write to the activity log.
+- Pinned fork submissions and staged fork creation to avoid parallel cleanup
+  conflicts. Restricted release targets and ref advertisement. Added checks
+  for literal file history and truncated inventories.
+- Verification and restore stream-check the complete archive, including
+  state, Git, LFS, duplicate entries, inventory paths and gzip completion.
+  Older format-1 archives have a smaller hash inventory. Restore trusted
+  backups only, with independent provenance and disk quotas.
+- Repeat with `go test -race -run '^TestReview' .` and `make check`.
+  Security and workflow checks use synthetic local fixtures. No sustained
+  internet traffic or physical phone tested. Existing external CI worker
+  and Sol publisher rollout gates still apply.
+
 ## GitBox workspace and read-only origin
 
 - New workspace, per-device appearance, file search, blame and history controls.
